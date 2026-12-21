@@ -4,10 +4,13 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
-const baseUrl = process.argv[2] ?? "http://localhost:5199/";
+const args = process.argv.slice(2);
+const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
+const baseUrl = args.find((arg) => !arg.startsWith("--")) ?? "http://localhost:5199/";
 const output = fileURLToPath(new URL("../docs/shots/compare/", import.meta.url));
-const objects = ["hand", "pier", "bins", "coral"];
-const variants = [1, 2, 3, 4];
+// Opsi: --obj=pier,bins membatasi objek; --v=2,3 membatasi arah. Tanpa opsi, semua ditangkap.
+const objects = option("obj")?.split(",") ?? ["hand", "pier", "bins", "coral"];
+const variants = option("v")?.split(",").map(Number) ?? [1, 2, 3, 4];
 const views = ["hero", "detail"];
 const metrics = [];
 const browser = await chromium.launch({
@@ -67,7 +70,10 @@ try {
   await browser.close();
 }
 
-await writeFile(resolve(output, "metrics.json"), `${JSON.stringify(metrics, null, 2)}\n`);
+// Tangkapan sebagian menulis berkas metrik sendiri agar tidak menimpa metrik lengkap.
+const metricsFile =
+  option("obj") || option("v") ? `metrics-${option("obj") ?? "all"}.json` : "metrics.json";
+await writeFile(resolve(output, metricsFile), `${JSON.stringify(metrics, null, 2)}\n`);
 const captured = metrics.filter(({ status }) => status === "ok").length;
 const pending = metrics.filter(({ status }) => status === "belum dibuat").length;
 const errors = metrics.filter(({ status }) => status === "error");
