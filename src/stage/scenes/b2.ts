@@ -7,6 +7,9 @@ import { clamp01, degToRad, easeHeavyIn, easeInOutQuad, lerp, smoothstep } from 
 
 const C2_ACCENT = new THREE.Color(PALETTE.c2.accent);
 const C3_ACCENT = new THREE.Color(PALETTE.c3.accent);
+const C2_BACKDROP = new THREE.Color(PALETTE.c2.bg);
+const C3_BACKDROP = new THREE.Color(PALETTE.c3.bg);
+const BACKDROP = new THREE.Color();
 const KEY_COLOR = new THREE.Color("#EAF4FF");
 const FILL_SKY = new THREE.Color("#8FB0CC");
 const FILL_GROUND = new THREE.Color("#0A1226");
@@ -48,6 +51,7 @@ export function createB2Scene(): Scene {
         hand = stageCtx.shared.register("hand", new Hand(stageCtx.scene));
         hand.group.visible = false;
       }
+      hand.setQuality(stageCtx.qualityConfig);
     },
 
     enter() {
@@ -62,6 +66,7 @@ export function createB2Scene(): Scene {
       flash?.setActive?.(false);
 
       bottle.reset();
+      bottle.setBackdropTint(C2_BACKDROP);
       bottle.group.position.set(BOTTLE_REST_X, 0, 0);
       bottle.group.rotation.set(0, Math.PI * 1.2, 0);
       bottle.setIdle(0, false);
@@ -236,6 +241,7 @@ export function createB2Scene(): Scene {
       }
 
       const cueMix = smoothstep(0.9, 1.0, t);
+      bottle.setBackdropTint(BACKDROP.lerpColors(C2_BACKDROP, C3_BACKDROP, cueMix));
       const turbid = lerp(CUES.c2.turbid, CUES.c3.turbid, cueMix);
       bottle.setParams({
         turbid,
@@ -263,6 +269,7 @@ export function createB2Scene(): Scene {
     exit() {
       if (!ctx) return;
       ctx.shared.bottle.detach(false);
+      ctx.shared.bottle.setBackdropTint(null);
       if (hand) {
         hand.group.visible = false;
       }
