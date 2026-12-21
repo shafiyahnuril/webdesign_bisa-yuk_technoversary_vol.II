@@ -1,0 +1,37 @@
+# Dermaga v2 (clay low-poly) — dibuat dengan Sculta.
+# Pemetaan koordinat: Three(X,Y,Z) -> Sculta(X, -Z, Y) karena Sculta Z-up diekspor ke glTF Y-up.
+
+wood = (0.72, 0.58, 0.42)
+wood_dark = (0.62, 0.50, 0.36)
+metal = (0.40, 0.41, 0.40)
+
+# Tiang (4 buah), posisi Three (x, -0.2, z) tinggi 4.
+posts = union([
+  cyl(0.127, 4.0, segs=12, at=(2.15, 1.2, -0.2)),
+  cyl(0.127, 4.0, segs=12, at=(3.25, 1.2, -0.2)),
+  cyl(0.127, 4.0, segs=12, at=(2.30, 2.5, -0.2)),
+  cyl(0.127, 4.0, segs=12, at=(3.40, 2.5, -0.2))
+]) | mat("pier_wood", color=wood, roughness=0.82)
+
+# Balok silang, Three (2.78, 1.52, -1.2/-2.5) size (1.75,0.16,0.15)
+beams = union([
+  box(1.75, 0.15, 0.16, at=(2.78, 1.2, 1.52)),
+  box(1.75, 0.15, 0.16, at=(2.78, 2.5, 1.52))
+]) | mat("pier_wood_dark", color=wood_dark, roughness=0.84)
+
+# Papan dek, 9 buah. Three (2.78+(i-4)*0.195, 1.68, -1.85) size (0.182,0.13,1.85)
+planks = union([
+  box(0.182, 1.85, 0.13, at=(2.78 + (i - 4) * 0.195, 1.85, 1.68)) for i in range(9)
+]) | mat("pier_plank", color=(0.74, 0.61, 0.45), roughness=0.8)
+
+# Baut di atas tiang (8 buah), meniru v1.
+bolts = union([
+  cyl(0.022, 0.02, segs=8, at=(2.105, 1.2, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(2.195, 1.2, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(3.205, 1.2, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(3.295, 1.2, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(2.255, 2.5, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(2.345, 2.5, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(3.355, 2.5, 1.756)),
+  cyl(0.022, 0.02, segs=8, at=(3.445, 2.5, 1.756))
+]) | mat("pier_metal", color=metal, metallic=0.7, roughness=0.45)
