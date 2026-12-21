@@ -1,0 +1,19 @@
+# Koordinat Sculta (x, -z, y) mengikuti pivot pergelangan aset panggung.
+# Nada tanah liat mengikuti HAND_COLOR setelah penggelapan peta kulit v1.
+def clay(part) = part | mat("clay_skin", color=(0.75,0.58,0.47), roughness=0.79) | smooth(62)
+
+def capsule(r, h, n) = revolve([(r*sin(pi*i/8),r*(1-cos(pi*i/8))) for i in range(5)] + [(r*cos(pi*i/8),h-r+r*sin(pi*i/8)) for i in range(5)], segs=n)
+
+palm = clay(box(0.34,0.85,0.95) | bevel(all,0.12,segs=2) | move(0,0,0.45))
+forearm = clay(capsule(0.2,3.8,12) | rot(0,90+26,0) | move(0.06,0,0.12))
+
+prox_yaw = -0.18*180/pi
+dist_yaw = 0.55*180/pi
+
+_proximal = clay(capsule(0.085,0.36,10) | rot(0,-90,prox_yaw))
+_distal = clay(capsule(0.075,0.29,10) | rot(0,-90,prox_yaw+dist_yaw) | move(-0.36*cos(0.18),0.36*sin(0.18),0))
+inst(_proximal, at=[(-0.12,0.38,0.76-0.20*i) for i in range(4)], group="proximal")
+inst(_distal, at=[(-0.12,0.38,0.76-0.20*i) for i in range(4)], group="distal")
+
+thumb_proximal = clay(capsule(0.09,0.32,10) | rot(0,-90,-prox_yaw) | rot(0,-40,0) | move(-0.1,-0.38,0.62))
+thumb_distal = clay(capsule(0.08,0.27,10) | rot(0,-90,-prox_yaw-dist_yaw) | move(-0.32*cos(0.18),-0.32*sin(0.18),0) | rot(0,-40,0) | move(-0.1,-0.38,0.62))
