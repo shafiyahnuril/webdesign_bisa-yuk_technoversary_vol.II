@@ -63,6 +63,14 @@ describe("O-SHELF + O-TUMBLER + O-PLINTH", () => {
     expect(bodyMat.roughness).toBeCloseTo(0.55, 5);
     expect(bodyMat.metalness).toBeCloseTo(0.1, 5);
     expect(bodyMat.map).toBeNull();
+    expect(bodyMat.bumpMap).toBeInstanceOf(THREE.DataTexture);
+    expect(bodyMat.roughnessMap).toBe(bodyMat.bumpMap);
+    tumbler.ringMesh.geometry.computeBoundingBox();
+    const rimBounds = tumbler.ringMesh.geometry.boundingBox!;
+    expect(rimBounds.min.y).toBeLessThan(0.08);
+    expect(rimBounds.max.y).toBeGreaterThan(1.85);
+    expect(triangleCount(tumbler.plinthMesh)).toBeLessThanOrEqual(200);
+    expect(triangleCount(tumbler.vesselGroup)).toBeLessThanOrEqual(3500);
 
     const box = new THREE.Box3().setFromObject(tumbler.vesselGroup);
     const vesselHeight = box.max.y - box.min.y;
