@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { makeSkinSurfaceSet, type PbrTextureSet } from "../textures/pbr-maps";
+import type { QualityConfig, QualityTier } from "../quality";
 import type { SharedObjectHandle } from "../stage";
+import { makeSkinSurfaceSet } from "../textures/pbr-maps";
 import { clamp01, degToRad, lerp } from "../util/math";
+import { makeGripGeometry } from "./realism-hand";
 
+export { HAND_COLOR } from "./realism-hand";
 export type HandPoseName = "OPEN" | "GRIP" | "RELEASE" | "THROW";
-
-export const HAND_COLOR = "#D1AA94";
 
 export const HAND_DIMENSIONS = {
   palmWidth: 0.85,
@@ -30,227 +30,158 @@ export interface FingerRig {
   readonly distalTip: THREE.Object3D;
 }
 
-interface PoseSpec {
-  readonly proximalY: readonly [number, number, number, number];
-  readonly distalY: readonly [number, number, number, number];
-  readonly thumbProxY: number;
-  readonly thumbDistY: number;
-  readonly wristZ: number;
+interface ArticulatedDigit extends FingerRig {
+  readonly middle: THREE.Group | null;
+  readonly bones: readonly THREE.Bone[];
 }
 
-const POSE_TABLE: Record<HandPoseName, PoseSpec> = {
-  OPEN: {
-    proximalY: [-0.62, -0.65, -0.65, -0.6],
-    distalY: [0.14, 0.12, 0.12, 0.14],
-    thumbProxY: 0.55,
-    thumbDistY: -0.15,
-    wristZ: 0,
-  },
-  GRIP: {
-    proximalY: [-0.18, -0.18, -0.18, -0.18],
-    distalY: [0.55, 0.55, 0.55, 0.55],
-    thumbProxY: 0.18,
-    thumbDistY: -0.55,
-    wristZ: 0,
-  },
-  RELEASE: {
-    proximalY: [-0.85, -0.88, -0.88, -0.82],
-    distalY: [0.05, 0.05, 0.05, 0.05],
-    thumbProxY: 0.72,
-    thumbDistY: -0.05,
-    wristZ: degToRad(10),
-  },
-  THROW: {
-    proximalY: [-0.45, -0.45, -0.45, -0.42],
-    distalY: [0.35, 0.35, 0.35, 0.35],
-    thumbProxY: 0.38,
-    thumbDistY: -0.25,
-    wristZ: -degToRad(25),
-  },
+type Flexion = readonly [proximal: number, middle: number, distal: number];
+type PoseSpec = {
+  readonly fingers: Flexion;
+  readonly thumb: Flexion;
+  readonly spread: number;
+  readonly wrist: number;
 };
 
-function makeCapsuleAlongNegX(
-  radius: number,
-  length: number,
-  material: THREE.Material,
-): THREE.Mesh {
-  const straightLen = Math.max(0.02, length - radius * 2);
-  const geom = new THREE.CapsuleGeometry(radius, straightLen, 4, 10);
-  geom.rotateZ(Math.PI * 0.5);
-  geom.translate(-length * 0.5, 0, 0);
-  const mesh = new THREE.Mesh(geom, material);
-  return mesh;
+// Sudut adalah selisih dari posisi genggam; ruas membuka ke arah luar botol.
+const POSES: Record<HandPoseName, PoseSpec> = {
+  OPEN: { fingers: [25, 24, 18], thumb: [-31, 0, -24], spread: 0.2, wrist: 0 },
+  GRIP: { fingers: [0, 0, 0], thumb: [0, 0, 0], spread: 0, wrist: 0 },
+  RELEASE: { fingers: [28, 29, 20], thumb: [-36, 0, -26], spread: 0.32, wrist: 10 },
+  THROW: { fingers: [4, 5, 6], thumb: [-7, 0, -6], spread: 0.035, wrist: -25 },
+};
+
+function createDigit(wrist: THREE.Group, joints: THREE.Vector3[], index: number): ArticulatedDigit {
+  const prefix = index < 4 ? `f${index + 1}` : "thumb";
+  const pivots = joints.slice(0, -1).map((joint, row) => {
+    const pivot = new THREE.Group();
+    pivot.name = `${prefix}_joint_${row + 1}`;
+    pivot.position.copy(joint);
+    if (row > 0) pivot.position.sub(joints[row - 1]!);
+    return pivot;
+  });
+  const bones = pivots.map((pivot, row) => {
+    (pivots[row - 1] ?? wrist).add(pivot);
+    const bone = new THREE.Bone();
+    pivot.add(bone);
+    return bone;
+  });
+  const distal = pivots[pivots.length - 1]!;
+  const distalTip = new THREE.Object3D();
+  distalTip.name = `${prefix}_tip`;
+  distalTip.position.copy(joints[joints.length - 1]!).sub(joints[joints.length - 2]!);
+  distal.add(distalTip);
+
+  return {
+    proximal: pivots[0]!,
+    middle: pivots.length === 3 ? pivots[1]! : null,
+    distal,
+    distalTip,
+    bones,
+  };
 }
 
 export class Hand implements SharedObjectHandle {
   readonly group = new THREE.Group();
   readonly wristPivot = new THREE.Group();
-  readonly palmMesh: THREE.Mesh;
+  readonly palmMesh: THREE.SkinnedMesh;
   readonly forearmMesh: THREE.Mesh;
   readonly palmAnchor = new THREE.Group();
-  readonly fingers: readonly FingerRig[];
-  readonly thumb: FingerRig;
+  readonly fingers: readonly ArticulatedDigit[];
+  readonly thumb: ArticulatedDigit;
 
+  private readonly nails: THREE.SkinnedMesh;
   private readonly material: THREE.MeshStandardMaterial;
-  private readonly skinSet: PbrTextureSet;
-  private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly nailMaterial = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.51,
+  });
+  private readonly skinSet = makeSkinSurfaceSet(128);
+  private readonly skeleton: THREE.Skeleton;
+  private tier: QualityTier | null = null;
 
   constructor(parent: THREE.Object3D) {
     this.group.name = "O-HAND";
     this.wristPivot.name = "O-HAND-WRIST";
     this.palmAnchor.name = "O-HAND-PALM-ANCHOR";
-
-    this.skinSet = makeSkinSurfaceSet(256);
-    this.material = new THREE.MeshStandardMaterial({
-      color: HAND_COLOR,
-      map: this.skinSet.map ?? null,
-      normalMap: this.skinSet.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: this.skinSet.roughnessMap ?? null,
-      roughness: 0.62,
-      metalness: 0.02,
-      envMapIntensity: 0.65,
-    });
-
-    // Telapak: RoundedBox(0.85 x 0.95 x 0.34, r 0.12), orientasi tebal di X agar sisi telapak menghadap botol (-X)
-    const palmGeom = new RoundedBoxGeometry(
-      HAND_DIMENSIONS.palmThickness,
-      HAND_DIMENSIONS.palmHeight,
-      HAND_DIMENSIONS.palmWidth,
-      2,
-      HAND_DIMENSIONS.palmRadius,
-    );
-    this.geometries.push(palmGeom);
-    this.palmMesh = new THREE.Mesh(palmGeom, this.material);
-    this.palmMesh.name = "palm";
-    this.palmMesh.position.set(0, 0.45, 0);
-
-    // Lengan bawah: kapsul r 0.20, panjang 3.8 memanjang ke +X / -Y keluar bingkai
-    const forearmStraight = HAND_DIMENSIONS.forearmLength - HAND_DIMENSIONS.forearmRadius * 2;
-    const forearmGeom = new THREE.CapsuleGeometry(
-      HAND_DIMENSIONS.forearmRadius,
-      forearmStraight,
-      4,
-      12,
-    );
-    forearmGeom.rotateZ(-Math.PI * 0.5);
-    forearmGeom.translate(HAND_DIMENSIONS.forearmLength * 0.5, 0, 0);
-    this.geometries.push(forearmGeom);
-    this.forearmMesh = new THREE.Mesh(forearmGeom, this.material);
-    this.forearmMesh.name = "forearm";
-    this.forearmMesh.position.set(0.06, 0.12, 0);
-    this.forearmMesh.rotation.z = -degToRad(26);
-
-    // Jangkar botol sejajar sumbu botol di (-0.5, 0, 0) relatif grup tangan
     this.palmAnchor.position.set(-0.5, -0.4, 0);
 
-    this.wristPivot.add(this.palmMesh, this.palmAnchor);
-    this.group.add(this.forearmMesh, this.wristPivot);
+    this.material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      normalScale: new THREE.Vector2(0.17, 0.17),
+      roughness: 0.84,
+      envMapIntensity: 0.42,
+    });
+    const { skin, nails, forearm, joints } = makeGripGeometry();
+    this.palmMesh = new THREE.SkinnedMesh(skin, this.material);
+    this.palmMesh.name = "palm";
+    this.forearmMesh = new THREE.Mesh(forearm, this.material);
+    this.forearmMesh.name = "forearm";
+    this.nails = new THREE.SkinnedMesh(nails, this.nailMaterial);
+    this.nails.name = "nails";
+    this.palmMesh.frustumCulled = false;
+    this.nails.frustumCulled = false;
 
-    // 4 jari di sisi depan-kiri telapak (-Z), tersusun sepanjang Y
-    const fingerOffsetsY = [0.76, 0.56, 0.36, 0.16] as const;
-    const builtFingers: FingerRig[] = [];
+    const forearmBone = new THREE.Bone();
+    const wristBone = new THREE.Bone();
+    this.wristPivot.add(wristBone, this.palmAnchor);
+    this.group.add(forearmBone, this.wristPivot, this.forearmMesh, this.palmMesh, this.nails);
+    const digits = joints.map((digit, index) => createDigit(this.wristPivot, digit, index));
+    this.fingers = digits.slice(0, 4);
+    this.thumb = digits[4]!;
 
-    for (let i = 0; i < 4; i++) {
-      const proximal = new THREE.Group();
-      proximal.name = `f${i + 1}a_pivot`;
-      proximal.position.set(-0.12, fingerOffsetsY[i]!, -0.38);
-
-      const proxMesh = makeCapsuleAlongNegX(
-        HAND_DIMENSIONS.fingerProxRadius,
-        HAND_DIMENSIONS.fingerProxLength,
-        this.material,
-      );
-      proxMesh.name = `f${i + 1}a`;
-      this.geometries.push(proxMesh.geometry);
-
-      const distal = new THREE.Group();
-      distal.name = `f${i + 1}b_pivot`;
-      distal.position.set(-HAND_DIMENSIONS.fingerProxLength, 0, 0);
-
-      const distMesh = makeCapsuleAlongNegX(
-        HAND_DIMENSIONS.fingerDistRadius,
-        HAND_DIMENSIONS.fingerDistLength,
-        this.material,
-      );
-      distMesh.name = `f${i + 1}b`;
-      this.geometries.push(distMesh.geometry);
-
-      const distalTip = new THREE.Object3D();
-      distalTip.name = `f${i + 1}_tip`;
-      distalTip.position.set(-HAND_DIMENSIONS.fingerDistLength, 0, 0);
-
-      distal.add(distMesh, distalTip);
-      proximal.add(proxMesh, distal);
-      this.wristPivot.add(proximal);
-      builtFingers.push({ proximal, distal, distalTip });
-    }
-    this.fingers = builtFingers;
-
-    // Ibu jari di sisi +Z telapak dengan kemiringan 40 derajat
-    const thumbProx = new THREE.Group();
-    thumbProx.name = "thumb_a_pivot";
-    thumbProx.position.set(-0.1, 0.62, 0.38);
-    thumbProx.rotation.z = degToRad(HAND_DIMENSIONS.thumbAngleDeg);
-
-    const thumbProxMesh = makeCapsuleAlongNegX(
-      0.09,
-      HAND_DIMENSIONS.thumbProxLength,
-      this.material,
-    );
-    thumbProxMesh.name = "thumb_a";
-    this.geometries.push(thumbProxMesh.geometry);
-
-    const thumbDist = new THREE.Group();
-    thumbDist.name = "thumb_b_pivot";
-    thumbDist.position.set(-HAND_DIMENSIONS.thumbProxLength, 0, 0);
-
-    const thumbDistMesh = makeCapsuleAlongNegX(
-      0.08,
-      HAND_DIMENSIONS.thumbDistLength,
-      this.material,
-    );
-    thumbDistMesh.name = "thumb_b";
-    this.geometries.push(thumbDistMesh.geometry);
-
-    const thumbTip = new THREE.Object3D();
-    thumbTip.name = "thumb_tip";
-    thumbTip.position.set(-HAND_DIMENSIONS.thumbDistLength, 0, 0);
-
-    thumbDist.add(thumbDistMesh, thumbTip);
-    thumbProx.add(thumbProxMesh, thumbDist);
-    this.wristPivot.add(thumbProx);
-    this.thumb = { proximal: thumbProx, distal: thumbDist, distalTip: thumbTip };
-
+    this.group.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton([
+      forearmBone,
+      wristBone,
+      ...digits.flatMap(({ bones }) => bones),
+    ]);
+    const bindMatrix = new THREE.Matrix4();
+    this.palmMesh.bind(this.skeleton, bindMatrix);
+    this.nails.bind(this.skeleton, bindMatrix);
+    this.setQuality({ tier: "high" });
     parent.add(this.group);
     this.reset();
     this.group.visible = false;
   }
 
   setPose(from: HandPoseName, to: HandPoseName, progress01: number): void {
-    const k = clamp01(progress01);
-    const a = POSE_TABLE[from];
-    const b = POSE_TABLE[to];
+    const blend = clamp01(progress01);
+    const start = POSES[from];
+    const end = POSES[to];
+    const spread = lerp(start.spread, end.spread, blend);
 
-    for (let i = 0; i < this.fingers.length; i++) {
-      const f = this.fingers[i]!;
-      f.proximal.rotation.y = lerp(a.proximalY[i]!, b.proximalY[i]!, k);
-      f.distal.rotation.y = lerp(a.distalY[i]!, b.distalY[i]!, k);
-    }
-    this.thumb.proximal.rotation.y = lerp(a.thumbProxY, b.thumbProxY, k);
-    this.thumb.distal.rotation.y = lerp(a.thumbDistY, b.thumbDistY, k);
-    this.wristPivot.rotation.z = lerp(a.wristZ, b.wristZ, k);
+    this.fingers.forEach((digit, index) => {
+      const size = [0.95, 1, 0.93, 0.83][index]!;
+      digit.proximal.rotation.y = degToRad(lerp(start.fingers[0], end.fingers[0], blend) * size);
+      digit.proximal.rotation.z = (index - 1.4) * spread;
+      digit.middle!.rotation.y = degToRad(lerp(start.fingers[1], end.fingers[1], blend) * size);
+      digit.distal.rotation.y = degToRad(lerp(start.fingers[2], end.fingers[2], blend) * size);
+    });
+    this.thumb.proximal.rotation.y = degToRad(lerp(start.thumb[0], end.thumb[0], blend));
+    this.thumb.proximal.rotation.z = spread * 0.36;
+    this.thumb.distal.rotation.y = degToRad(lerp(start.thumb[2], end.thumb[2], blend));
+    this.wristPivot.rotation.z = degToRad(lerp(start.wrist, end.wrist, blend));
+  }
+
+  setQuality({ tier }: Pick<QualityConfig, "tier">): void {
+    if (this.tier === tier) return;
+    this.tier = tier;
+    this.material.normalMap = tier === "low" ? null : (this.skinSet.normalMap ?? null);
+    this.material.roughnessMap = tier === "high" ? (this.skinSet.roughnessMap ?? null) : null;
+    this.material.needsUpdate = true;
   }
 
   setScaleFactor(scale: number): void {
     this.group.scale.setScalar(scale);
+    this.palmAnchor.position.set(-0.5 / scale, -0.4 / scale, 0);
   }
 
   reset(): void {
     this.group.visible = true;
-    this.group.position.set(4.0, -2.2, 0);
+    this.group.position.set(4, -2.2, 0);
     this.group.rotation.set(0, 0, 0);
-    this.group.scale.setScalar(1);
+    this.setScaleFactor(1);
     this.wristPivot.position.set(0, 0, 0);
     this.wristPivot.rotation.set(0, 0, 0);
     this.setPose("OPEN", "OPEN", 0);
@@ -258,10 +189,12 @@ export class Hand implements SharedObjectHandle {
 
   dispose(): void {
     this.group.removeFromParent();
-    for (const g of this.geometries) {
-      g.dispose();
-    }
+    this.palmMesh.geometry.dispose();
+    this.forearmMesh.geometry.dispose();
+    this.nails.geometry.dispose();
+    this.skeleton.dispose();
     this.material.dispose();
+    this.nailMaterial.dispose();
     this.skinSet.dispose();
   }
 }
