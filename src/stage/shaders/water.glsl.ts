@@ -131,30 +131,43 @@ float valueNoise(vec2 p) {
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// footprint = ukuran satu piksel di dunia (fwidth); oktaf yang periodenya mendekati 1 piksel dimatikan.
+float octaveVisibility(float footprint, float frequency) {
+  return 1.0 - smoothstep(0.16, 0.4, footprint * frequency);
+}
+
 // Pola jaring busa berenda (ridged cellular noise 2 lapis) agar buih laut tampak organik
-float lacyFoamNoise(vec2 p, float t) {
+float lacyFoamNoise(vec2 p, float t, float footprint) {
   vec2 p1 = p * 1.65 + vec2(t * 0.28, -t * 0.19);
   vec2 p2 = p * 3.9 - vec2(t * 0.34, t * 0.27);
   float n1 = valueNoise(p1);
   float n2 = valueNoise(p2);
   float ridge = 1.0 - abs(n1 * 2.0 - 1.0);
-  return ridge * 0.62 + n2 * 0.38;
+  // lapis halus yang dipadamkan diganti nilai rata-ratanya agar kecerahan buih tetap stabil
+  float fineVisible = octaveVisibility(footprint, 3.9);
+  return ridge * 0.62 + mix(0.5, n2, fineVisible) * 0.38;
 }
 
 // Perturbasi normal mikro-riak 3 oktaf (gelombang kapiler & angin di permukaan air)
-vec3 microRippleNormal(vec2 xz, float t, float distFade) {
+vec3 microRippleNormal(vec2 xz, float t, float distFade, float footprint) {
   float e = 0.04;
+  float v1 = octaveVisibility(footprint, 1.9);
+  float v2 = octaveVisibility(footprint, 4.8);
+  float v3 = octaveVisibility(footprint, 11.2);
   vec2 p1 = xz * 1.9 + vec2(t * 0.42, t * 0.28);
   vec2 p2 = xz * 4.8 + vec2(-t * 0.56, t * 0.44);
   vec2 p3 = xz * 11.2 + vec2(t * 0.72, -t * 0.64);
 
-  float h0 = valueNoise(p1) * 0.52 + valueNoise(p2) * 0.32 + valueNoise(p3) * 0.16;
-  float hx = valueNoise(p1 + vec2(e, 0.0)) * 0.52 +
-             valueNoise(p2 + vec2(e * 1.8, 0.0)) * 0.32 +
-             valueNoise(p3 + vec2(e * 2.6, 0.0)) * 0.16;
-  float hz = valueNoise(p1 + vec2(0.0, e)) * 0.52 +
-             valueNoise(p2 + vec2(0.0, e * 1.8)) * 0.32 +
-             valueNoise(p3 + vec2(0.0, e * 2.6)) * 0.16;
+  float w1 = 0.52 * v1;
+  float w2 = 0.32 * v2;
+  float w3 = 0.16 * v3;
+  float h0 = valueNoise(p1) * w1 + valueNoise(p2) * w2 + valueNoise(p3) * w3;
+  float hx = valueNoise(p1 + vec2(e, 0.0)) * w1 +
+             valueNoise(p2 + vec2(e * 1.8, 0.0)) * w2 +
+             valueNoise(p3 + vec2(e * 2.6, 0.0)) * w3;
+  float hz = valueNoise(p1 + vec2(0.0, e)) * w1 +
+             valueNoise(p2 + vec2(0.0, e * 1.8)) * w2 +
+             valueNoise(p3 + vec2(0.0, e * 2.6)) * w3;
 
   float amp = 0.24 * distFade;
   return vec3((h0 - hx) / e * amp, 0.0, (h0 - hz) / e * amp);
@@ -164,6 +177,8 @@ vec3 microRippleNormal(vec2 xz, float t, float distFade) {
 void main() {
   vec3 viewVec = cameraPosition - vWorldPos;
   float dist = length(viewVec);
+  // Ukuran satu piksel di bidang air (satuan dunia) untuk penyaringan detail frekuensi tinggi
+  float footprint = length(fwidth(vWorldPos.xz));
   vec3 V = dist > 0.0001 ? viewVec / dist : vec3(0.0, 1.0, 0.0);
 
   vec3 N = normalize(vWorldNormal);
@@ -174,7 +189,7 @@ void main() {
   // Mikro-riak permukaan berdasar jarak agar horizon tetap bersih tanpa aliasing
   float nearFade = 1.0 - smoothstep(14.0, 56.0, dist);
 #ifndef LOW_QUALITY
-  vec3 ripple = microRippleNormal(vWorldPos.xz, uTime, nearFade * (1.0 - 0.5 * uUnderwater));
+  vec3 ripple = microRippleNormal(vWorldPos.xz, uTime, nearFade * (1.0 - 0.5 * uUnderwater), footprint);
   N = normalize(N + ripple);
 #else
   float lowRipX = sin(vWorldPos.x * 2.4 + uTime * 1.1) * 0.03 * nearFade;
@@ -248,7 +263,7 @@ void main() {
 #ifdef LOW_QUALITY
   float foamMask = clamp(crestFactor * 0.42 + contactFoam * 0.65, 0.0, 1.0);
 #else
-  float lacy = lacyFoamNoise(vWorldPos.xz, uTime);
+  float lacy = lacyFoamNoise(vWorldPos.xz, uTime, footprint);
   float crestFoam = smoothstep(0.64, 0.88, lacy + crestFactor * 0.34);
   float edgeFoam = smoothstep(0.28, 0.72, contactFoam + lacy * 0.36 * step(0.02, contactFoam));
   float foamMask = clamp(max(crestFoam * 0.75, edgeFoam * 0.92), 0.0, 1.0);
