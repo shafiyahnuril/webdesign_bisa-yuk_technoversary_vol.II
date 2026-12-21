@@ -6,7 +6,12 @@ import { createPier, PIER_POST_POSITIONS } from "../objects/pier";
 import { ensureWaterSystem, type WaterSystem } from "../objects/water";
 import type { StageContext } from "../stage";
 import { disposeObject } from "../util/dispose";
-import { BuoyancyController } from "../util/buoyancy";
+import {
+  BOTTLE_BUOYANCY_OPTIONS,
+  BOTTLE_HULL_RADIUS,
+  BuoyancyController,
+  sampleHull,
+} from "../util/buoyancy";
 import { clamp01, degToRad, easeInOutQuad, lerp, smoothstep } from "../util/math";
 
 const C4_BG = new THREE.Color(PALETTE.c4.bg);
@@ -86,7 +91,7 @@ export function createB4Scene(): Scene {
   const baseEuler = new THREE.Euler();
   const baseQuat = new THREE.Quaternion();
   const sunDir = new THREE.Vector3(8, 6, -30).normalize();
-  const buoyancy = new BuoyancyController();
+  const buoyancy = new BuoyancyController(BOTTLE_BUOYANCY_OPTIONS);
 
   return {
     id: "b4",
@@ -244,7 +249,10 @@ export function createB4Scene(): Scene {
       // Botol mengapung dengan buoyancy teredam mengikuti ketinggian + normal ombak (±5° dari base)
       const bottleX = -0.35 + Math.sin(t * Math.PI) * 0.25;
       const bottleZ = 0.15;
-      const waveSample = water.sampleHeightAndNormal(bottleX, bottleZ, waveNormal);
+      // Tinggi dan normal dirata-ratakan di bawah badan botol agar ombak pendek tidak membuatnya bergetar
+      const waveSample = {
+        y: sampleHull(water, bottleX, bottleZ, BOTTLE_HULL_RADIUS, waveNormal),
+      };
 
       // Buih tepi benda di sekeliling 4 tiang dermaga dan botol yang mengapung
       const edgeFoamVis = 1 - underwater * 0.85;

@@ -5,7 +5,12 @@ import { CityEnvironment } from "../objects/city";
 import { ensureWaterSystem, type WaterSystem } from "../objects/water";
 import type { QualityConfig } from "../quality";
 import type { StageContext } from "../stage";
-import { BuoyancyController } from "../util/buoyancy";
+import {
+  BOTTLE_BUOYANCY_OPTIONS,
+  BOTTLE_HULL_RADIUS,
+  BuoyancyController,
+  sampleHull,
+} from "../util/buoyancy";
 import { clamp01, degToRad, easeHeavyIn, lerp, smoothstep } from "../util/math";
 
 const C3_BG = new THREE.Color(PALETTE.c3.bg);
@@ -33,7 +38,7 @@ export function createB3Scene(): Scene {
   const baseEuler = new THREE.Euler();
   const keyframeQuat = new THREE.Quaternion();
   const baseQuat = new THREE.Quaternion();
-  const buoyancy = new BuoyancyController();
+  const buoyancy = new BuoyancyController(BOTTLE_BUOYANCY_OPTIONS);
 
   return {
     id: "b3",
@@ -143,7 +148,10 @@ export function createB3Scene(): Scene {
       // Botol: jatuh t 0..0.10, transisi mulus ke apung teredam (normal disampling sekali sesudah setParams)
       const bottleX = -4.92 + 10.9 * t;
       const bottleZ = lerp(0.45, 0.15, estuaryMix);
-      const waveSample = water.sampleHeightAndNormal(bottleX, bottleZ, waveNormal);
+      // Tinggi dan normal dirata-ratakan di bawah badan botol agar ombak pendek tidak membuatnya bergetar
+      const waveSample = {
+        y: sampleHull(water, bottleX, bottleZ, BOTTLE_HULL_RADIUS, waveNormal),
+      };
 
       const dropK = easeHeavyIn(clamp01(t / 0.1));
       const keyframeY = lerp(2.8, waveSample.y - 0.12, dropK);

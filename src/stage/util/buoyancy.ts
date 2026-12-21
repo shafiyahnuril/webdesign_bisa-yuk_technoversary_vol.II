@@ -197,7 +197,8 @@ export class BuoyancyController {
     this.vy = nextVy;
 
     const tiltAlpha = 1 - Math.exp(-this.tiltRate * dt);
-    const baseAlpha = 1 - Math.exp(-(blend < 1 ? lerp(26.0, this.baseRotRate, blend) : this.baseRotRate) * dt);
+    const baseAlpha =
+      1 - Math.exp(-(blend < 1 ? lerp(26.0, this.baseRotRate, blend) : this.baseRotRate) * dt);
     this.tiltQuat.slerp(this.targetTiltQuat, tiltAlpha);
     this.baseQuat.slerp(this.targetBaseQuat, baseAlpha);
     this.outQuat.copy(this.tiltQuat).multiply(this.baseQuat);
@@ -210,3 +211,57 @@ export class BuoyancyController {
     return { y: this.y, vy: this.vy, quat: this.outQuat, snapped: false };
   }
 }
+
+/** Sumber tinggi dan normal permukaan air (diimplementasikan oleh `WaterSystem`). */
+export interface WaterSurfaceSampler {
+  sampleHeightAndNormal(
+    worldX: number,
+    worldZ: number,
+    outNormal?: THREE.Vector3,
+  ): { y: number; normal: THREE.Vector3 };
+}
+
+/**
+ * Pola sampel di bawah badan botol: pusat + enam titik dengan jarak dan sudut tidak seragam,
+ * agar tidak jatuh tepat pada kelipatan periode satu ombak (yang membuat rata-rata tak meredam apa pun).
+ */
+const HULL_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [0.55, 0.3],
+  [-0.55, -0.3],
+  [1, -0.2],
+  [-1, 0.2],
+  [0.2, 1],
+  [-0.2, -1],
+];
+const hullNormal = new THREE.Vector3();
+
+/**
+ * Merata-ratakan tinggi dan normal air di bawah badan benda mengapung, bukan hanya satu titik.
+ * Botol sepanjang ±2 unit tidak mengikuti ombak yang lebih pendek dari badannya, sehingga rata-rata
+ * ini menghilangkan naik-turun cepat (jitter) saat gulir menggeser botol melewati puncak ombak.
+ * Mengembalikan tinggi rata-rata; normal rata-rata (ternormalisasi) ditulis ke `outNormal`.
+ */
+export function sampleHull(
+  water: WaterSurfaceSampler,
+  x: number,
+  z: number,
+  radius: number,
+  outNormal: THREE.Vector3,
+): number {
+  let sumY = 0;
+  outNormal.set(0, 0, 0);
+  for (const [ox, oz] of HULL_OFFSETS) {
+    const sample = water.sampleHeightAndNormal(x + ox * radius, z + oz * radius, hullNormal);
+    sumY += sample.y;
+    outNormal.add(sample.normal);
+  }
+  outNormal.multiplyScalar(1 / HULL_OFFSETS.length);
+  if (outNormal.lengthSq() < 1e-8) outNormal.set(0, 1, 0);
+  else outNormal.normalize();
+  return sumY / HULL_OFFSETS.length;
+}
+
+/** Jari-jari sampel badan botol dan setelan pegas yang lebih lembut agar tidak mengikuti ombak pendek. */
+export const BOTTLE_HULL_RADIUS = 0.8;
+export const BOTTLE_BUOYANCY_OPTIONS: BuoyancyOptions = { posOmega: 6.0, tiltRate: 4.2 };
