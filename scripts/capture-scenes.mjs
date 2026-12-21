@@ -1,12 +1,13 @@
 /* global document, window */
 // Menangkap satu bingkai per segmen Home (posisi 0,4 dari tiap bab) ke folder keluaran.
-// Pemakaian: node scripts/capture-scenes.mjs <folderKeluaran> [baseUrl]
+// Pemakaian: node scripts/capture-scenes.mjs <folderKeluaran> [baseUrl] [idScene,idScene]
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
 const out = resolve(process.argv[2] ?? "docs/shots/realisme/after");
 const baseUrl = process.argv[3] ?? "http://localhost:5173/";
+const only = process.argv[4]?.split(",");
 const browser = await chromium.launch({
   executablePath: process.env.REBOTTLE_CHROMIUM_PATH || undefined,
   args: ["--enable-webgl", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -47,6 +48,10 @@ try {
   const total = segments.reduce((sum, { length }) => sum + length, 0);
   let start = 0;
   for (const { id, length } of segments) {
+    if (only && !only.includes(id)) {
+      start += length;
+      continue;
+    }
     await frame(page, (start + 0.4 * length) / total, "shot");
     await page.screenshot({ path: resolve(out, `${id}.png`), animations: "disabled" });
     console.log(id);
