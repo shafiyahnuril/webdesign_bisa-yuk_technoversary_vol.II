@@ -165,7 +165,7 @@ describe("Bottle & ContactShadow", () => {
 
     bottle.setParams({ turbid: 0.6, crack: 0.8, breakAmt: 0.4, dirt: 0.3, opacity: 0.7 });
     const bodyMat = bottle.bodyMesh.material as THREE.MeshPhysicalMaterial;
-    expect(bodyMat.roughness).toBeCloseTo(0.06 + 0.44 * 0.6, 3);
+    expect(bodyMat.roughness).toBeCloseTo(0.09 + 0.44 * 0.6, 3);
     expect(bodyMat.transmission).toBeCloseTo(1 - 0.45 * 0.6, 3);
 
     bottle.detach();
@@ -182,6 +182,31 @@ describe("Bottle & ContactShadow", () => {
     shadow.setScale(1.8);
     shadow.reset();
     shadow.dispose();
+    bottle.dispose();
+  });
+
+  it("membentuk lima kaki PET, sambungan label, dan relief hanya pada material transmisif", () => {
+    const bottle = new Bottle(new THREE.Scene(), HIGH_SPEC);
+    const body = bottle.bodyMesh.geometry;
+    const position = body.getAttribute("position");
+    const uv = body.getAttribute("uv");
+    const footSamples = [];
+    for (let vertex = 0; vertex < uv.count; vertex++) {
+      if (Math.abs(uv.getY(vertex) - 0.018 / 1.9) < 1e-5) {
+        footSamples.push(position.getY(vertex));
+      }
+    }
+    expect(Math.min(...footSamples)).toBeCloseTo(0, 4);
+    expect(Math.max(...footSamples)).toBeGreaterThan(0.035);
+    expect(bottle.labelMesh.geometry.getAttribute("position").count).toBeGreaterThan(
+      2 * HIGH_SPEC.bottleSegments,
+    );
+    const highMat = bottle.bodyMesh.material as THREE.MeshPhysicalMaterial;
+    expect(highMat.bumpMap).toBeInstanceOf(THREE.DataTexture);
+
+    bottle.setQuality(LOW_SPEC);
+    const lowMat = bottle.bodyMesh.material as THREE.MeshStandardMaterial;
+    expect(lowMat.bumpMap).toBeNull();
     bottle.dispose();
   });
 

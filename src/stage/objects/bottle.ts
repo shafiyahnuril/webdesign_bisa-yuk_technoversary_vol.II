@@ -14,20 +14,26 @@ import { createRng } from "../util/rng";
 export const BOTTLE_HEIGHT = 2.1;
 export const BOTTLE_MAX_RADIUS = 0.328;
 
-/** Profil lathe 22 titik (r, y) sesuai docs/03 bagian 3.1. */
+/** Profil lathe (r, y), termasuk bibir leher dan rusuk penguat PET. */
 export const BOTTLE_PROFILE: readonly (readonly [number, number])[] = [
   [0.0, 0.0],
-  [0.19, 0.0],
+  [0.19, 0.018],
   [0.255, 0.018],
   [0.3, 0.06],
   [0.322, 0.14],
   [0.328, 0.24],
   [0.318, 0.3],
   [0.328, 0.36],
+  [0.327, 0.4],
+  [0.322, 0.423],
+  [0.327, 0.447],
   [0.328, 0.52],
   [0.32, 0.58],
   [0.328, 0.64],
   [0.328, 1.15],
+  [0.324, 1.18],
+  [0.317, 1.2],
+  [0.324, 1.22],
   [0.322, 1.25],
   [0.3, 1.38],
   [0.24, 1.54],
@@ -35,8 +41,10 @@ export const BOTTLE_PROFILE: readonly (readonly [number, number])[] = [
   [0.132, 1.74],
   [0.13, 1.79],
   [0.16, 1.8],
+  [0.163, 1.806],
   [0.16, 1.83],
   [0.13, 1.84],
+  [0.13, 1.867],
   [0.126, 1.9],
 ];
 
@@ -44,8 +52,8 @@ const LIQUID_MIN_LOCAL_Y = 0.04;
 const LIQUID_MAX_LOCAL_Y = 1.7;
 const LIQUID_RADIUS = 0.306;
 const LABEL_RADIUS = 0.332;
-const LABEL_MIN_Y = 0.55;
-const LABEL_MAX_Y = 1.05;
+const LABEL_MIN_Y = 0.605;
+const LABEL_MAX_Y = 1.025;
 
 export interface BottleQualitySpec {
   bottleSegments: number;
@@ -61,23 +69,20 @@ export const DEFAULT_BOTTLE_QUALITY: BottleQualitySpec = {
   transmission: true,
 };
 
-function computeProfileNormals(profile: readonly (readonly [number, number])[]): [number, number][] {
-  const n = profile.length;
-  const out: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const [r] = profile[i]!;
-    if (i === 0 && r === 0) {
-      out.push([0, -1]);
-      continue;
-    }
-    const prev = profile[Math.max(0, i - 1)]!;
-    const next = profile[Math.min(n - 1, i + 1)]!;
-    const dr = next[0] - prev[0];
-    const dy = next[1] - prev[1];
-    const len = Math.hypot(dr, dy) || 1;
-    out.push([dy / len, -dr / len]);
-  }
-  return out;
+function sampleBottleProfile(row: number, angle: number): THREE.Vector3 {
+  const [baseRadius, baseY] = BOTTLE_PROFILE[row]!;
+  const sole = 1 - THREE.MathUtils.smoothstep(baseY, 0.06, 0.29);
+  const valley = (1 - Math.cos(angle * 5)) * 0.5;
+  const shoulder = Math.sin(Math.PI * THREE.MathUtils.smoothstep(baseY, 1.22, 1.72));
+  const radius =
+    baseRadius * (1 - 0.115 * sole * valley ** 1.25) -
+    shoulder * (0.0025 + 0.002 * Math.sin(angle * 9 + baseY * 20));
+  const foot = Math.exp(-(((baseRadius - 0.25) / 0.038) ** 2)) * sole;
+  const height = Math.max(
+    0,
+    baseY + sole * valley * Math.min(baseRadius, 0.11) * 0.47 - foot * 0.022,
+  );
+  return new THREE.Vector3(radius * Math.sin(angle), height, radius * Math.cos(angle));
 }
 
 /**
@@ -90,7 +95,6 @@ function buildBottleBodyGeometry(
   shardBands: number,
 ): THREE.BufferGeometry {
   const profile = BOTTLE_PROFILE;
-  const normals2d = computeProfileNormals(profile);
   const shardCount = shardCols * shardBands;
   const rows = profile.length - 1;
 
@@ -99,6 +103,29 @@ function buildBottleBodyGeometry(
     row: number;
   }
   const buckets: Quad[][] = Array.from({ length: shardCount }, () => []);
+  const surface = profile.map(([, height], row) =>
+    Array.from({ length: radialSegments + 1 }, (_, col) => {
+      const angle = (col / radialSegments) * Math.PI * 2;
+      const position = sampleBottleProfile(row, angle);
+      const vertical = sampleBottleProfile(Math.min(rows, row + 1), angle).sub(
+        sampleBottleProfile(Math.max(0, row - 1), angle),
+      );
+      const around = sampleBottleProfile(row, angle + 0.002).sub(
+        sampleBottleProfile(row, angle - 0.002),
+      );
+      const normal = row === 0 ? new THREE.Vector3(0, -1, 0) : around.cross(vertical).normalize();
+      return [
+        position.x,
+        position.y,
+        position.z,
+        normal.x,
+        normal.y,
+        normal.z,
+        col / radialSegments,
+        height / 1.9,
+      ] as const;
+    }),
+  );
 
   for (let row = 0; row < rows; row++) {
     const yMid = 0.5 * (profile[row]![1] + profile[row + 1]![1]);
@@ -135,21 +162,11 @@ function buildBottleBodyGeometry(
     const rw = 0.35 + rng() * 0.65;
 
     for (const { col, row } of quads) {
-      const c0 = col;
-      const c1 = col + 1;
-      const t0 = (c0 / radialSegments) * Math.PI * 2;
-      const t1 = (c1 / radialSegments) * Math.PI * 2;
-
-      const [r0, y0] = profile[row]!;
-      const [r1, y1] = profile[row + 1]!;
-      const [nr0, ny0] = normals2d[row]!;
-      const [nr1, ny1] = normals2d[row + 1]!;
-
-      const corners: [number, number, number, number, number, number, number, number][] = [
-        [r0 * Math.sin(t0), y0, r0 * Math.cos(t0), nr0 * Math.sin(t0), ny0, nr0 * Math.cos(t0), c0 / radialSegments, y0 / 1.9],
-        [r0 * Math.sin(t1), y0, r0 * Math.cos(t1), nr0 * Math.sin(t1), ny0, nr0 * Math.cos(t1), c1 / radialSegments, y0 / 1.9],
-        [r1 * Math.sin(t0), y1, r1 * Math.cos(t0), nr1 * Math.sin(t0), ny1, nr1 * Math.cos(t0), c0 / radialSegments, y1 / 1.9],
-        [r1 * Math.sin(t1), y1, r1 * Math.cos(t1), nr1 * Math.sin(t1), ny1, nr1 * Math.cos(t1), c1 / radialSegments, y1 / 1.9],
+      const corners = [
+        surface[row]![col]!,
+        surface[row]![col + 1]!,
+        surface[row + 1]![col]!,
+        surface[row + 1]![col + 1]!,
       ];
 
       const vBase = positions.length / 3;
@@ -165,7 +182,7 @@ function buildBottleBodyGeometry(
         count++;
       }
 
-      if (r0 > 0) {
+      if (row > 0) {
         indices.push(vBase, vBase + 1, vBase + 3);
         indices.push(vBase, vBase + 3, vBase + 2);
       } else {
@@ -195,15 +212,20 @@ function buildBottleBodyGeometry(
 }
 
 /**
- * Tutup botol beralur 40 alur vertikal (r = 0.148 + 0.004 * sin(40θ), y 1.90 -> 2.10).
+ * Tutup beralur dengan celah cincin segel dan jembatan putus.
  */
 function buildBottleCapGeometry(radialSegments: number): THREE.BufferGeometry {
   const capRings: readonly (readonly [number, number, boolean])[] = [
-    [0.0, 1.9, false],
-    [0.14, 1.9, false],
-    [0.148, 1.912, true],
-    [0.148, 2.082, true],
-    [0.139, 2.1, false],
+    [0.128, 1.846, false],
+    [0.146, 1.851, false],
+    [0.149, 1.862, false],
+    [0.146, 1.884, false],
+    [0.135, 1.89, false],
+    [0.135, 1.897, false],
+    [0.151, 1.906, true],
+    [0.151, 2.067, true],
+    [0.146, 2.089, false],
+    [0.132, 2.1, false],
     [0.0, 2.1, false],
   ];
 
@@ -217,9 +239,11 @@ function buildBottleCapGeometry(radialSegments: number): THREE.BufferGeometry {
     for (let col = 0; col <= radialSegments; col++) {
       const u = col / radialSegments;
       const theta = u * Math.PI * 2;
-      const radius = baseR === 0 ? 0 : ribbed ? baseR + 0.004 * Math.sin(40 * theta) : baseR;
+      const groove = [1, 0, 0.4, 1][col % 4]!;
+      const bridge = y > 1.885 && y < 1.9 && col % 8 < 2 ? 0.009 : 0;
+      const radius = baseR + bridge - (ribbed ? 0.005 * groove : 0);
       positions.push(radius * Math.sin(theta), y, radius * Math.cos(theta));
-      uvs.push(u, (y - 1.9) / 0.2);
+      uvs.push(u, (y - 1.846) / 0.254);
     }
   }
 
@@ -239,6 +263,21 @@ function buildBottleCapGeometry(radialSegments: number): THREE.BufferGeometry {
   geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geom.setIndex(indices);
   geom.computeVertexNormals();
+  const normals = geom.getAttribute("normal");
+  const seam = new THREE.Vector3();
+  for (let row = 0; row < capRings.length; row++) {
+    const first = row * stride;
+    const last = first + radialSegments;
+    seam
+      .set(
+        normals.getX(first) + normals.getX(last),
+        normals.getY(first) + normals.getY(last),
+        normals.getZ(first) + normals.getZ(last),
+      )
+      .normalize();
+    normals.setXYZ(first, seam.x, seam.y, seam.z);
+    normals.setXYZ(last, seam.x, seam.y, seam.z);
+  }
   geom.computeBoundingBox();
   geom.computeBoundingSphere();
   return geom;
@@ -246,14 +285,23 @@ function buildBottleCapGeometry(radialSegments: number): THREE.BufferGeometry {
 
 function buildLiquidGeometry(radialSegments: number): THREE.BufferGeometry {
   const innerPoints: THREE.Vector2[] = [new THREE.Vector2(0, LIQUID_MIN_LOCAL_Y)];
-  for (const [r, y] of BOTTLE_PROFILE) {
-    if (y >= 0.04 && y <= 1.66) {
-      innerPoints.push(new THREE.Vector2(Math.max(0.02, r - 0.022), y));
-    }
+  for (const [r, y] of [
+    [0.212, 0.065],
+    [0.265, 0.145],
+    [0.302, 0.28],
+    [0.302, 1.15],
+    [0.276, 1.38],
+    [0.219, 1.54],
+    [0.149, 1.66],
+  ] as const) {
+    innerPoints.push(new THREE.Vector2(r, y));
   }
   innerPoints.push(new THREE.Vector2(0.11, LIQUID_MAX_LOCAL_Y));
   innerPoints.push(new THREE.Vector2(0, LIQUID_MAX_LOCAL_Y));
-  const geom = new THREE.LatheGeometry(innerPoints, Math.max(16, Math.round(radialSegments * 0.75)));
+  const geom = new THREE.LatheGeometry(
+    innerPoints,
+    Math.max(16, Math.round(radialSegments * 0.75)),
+  );
   geom.computeBoundingBox();
   return geom;
 }
@@ -265,11 +313,31 @@ function buildLabelGeometry(radialSegments: number): THREE.BufferGeometry {
     LABEL_RADIUS,
     height,
     radialSegments,
-    1,
+    radialSegments >= 32 ? 5 : 2,
     true,
     Math.PI,
   );
   geom.translate(0, LABEL_MIN_Y + height * 0.5, 0);
+  const positions = geom.getAttribute("position");
+  const uv = geom.getAttribute("uv");
+  for (let vertex = 0; vertex < positions.count; vertex++) {
+    const u = uv.getX(vertex);
+    const v = uv.getY(vertex);
+    const angle = u * 2 * Math.PI;
+    const edge = Math.abs(v * 2 - 1);
+    const wrinkle =
+      0.003 * Math.sin(17 * angle + v * 4) * edge ** 3 + 0.003 * Math.sin(5 * angle + 0.9) * edge;
+    const overlap = 0.007 * Math.exp(-u * 68);
+    const scale = 1 + (wrinkle + overlap) / LABEL_RADIUS;
+    positions.setXYZ(
+      vertex,
+      positions.getX(vertex) * scale,
+      positions.getY(vertex) +
+        (v - 0.5) * (0.009 * Math.sin(4 * angle) + 0.003 * Math.sin(11 * angle)),
+      positions.getZ(vertex) * scale,
+    );
+  }
+  geom.computeVertexNormals();
   return geom;
 }
 
@@ -315,7 +383,7 @@ export class Bottle {
       quality.bottleShards.radial,
       quality.bottleShards.bands,
     );
-    const capGeom = buildBottleCapGeometry(Math.max(80, quality.bottleSegments * 3));
+    const capGeom = buildBottleCapGeometry(quality.bottleSegments * 2);
     const liquidGeom = buildLiquidGeometry(quality.bottleSegments);
     const labelGeom = buildLabelGeometry(quality.bottleSegments);
 
@@ -345,6 +413,12 @@ export class Bottle {
 
   getParams(): Readonly<BottleParams> {
     return this.params;
+  }
+
+  setBackdropTint(color: THREE.Color | null): void {
+    const tint = this.materials.uniforms.uBackdropTint.value;
+    if (color) tint.set(color.r, color.g, color.b, 1);
+    else tint.set(0, 0, 0, 0);
   }
 
   setParams(patch: Partial<BottleParams>): void {
@@ -469,7 +543,7 @@ export class Bottle {
         quality.bottleShards.radial,
         quality.bottleShards.bands,
       );
-      this.capMesh.geometry = buildBottleCapGeometry(Math.max(80, quality.bottleSegments * 3));
+      this.capMesh.geometry = buildBottleCapGeometry(quality.bottleSegments * 2);
       this.liquidMesh.geometry = buildLiquidGeometry(quality.bottleSegments);
       this.labelMesh.geometry = buildLabelGeometry(quality.bottleSegments);
       this._shardCount = quality.bottleShards.radial * quality.bottleShards.bands;
@@ -489,6 +563,7 @@ export class Bottle {
     this.visualGroup.position.set(0, 0, 0);
     this.visualGroup.rotation.set(0, 0, 0);
     this.visualGroup.scale.set(1, 1, 1);
+    this.setBackdropTint(null);
     this.setParams(DEFAULT_BOTTLE_PARAMS);
   }
 
