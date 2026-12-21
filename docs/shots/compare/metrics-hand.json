@@ -1,0 +1,72 @@
+[
+  {
+    "obj": "hand",
+    "v": 2,
+    "view": "hero",
+    "triangles": 12052,
+    "drawCalls": 34,
+    "geometries": 11,
+    "textures": 8,
+    "glbBytes": 22852,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "hand",
+    "v": 2,
+    "view": "detail",
+    "triangles": 9172,
+    "drawCalls": 32,
+    "geometries": 10,
+    "textures": 8,
+    "glbBytes": 22852,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "hand",
+    "v": 3,
+    "view": "hero",
+    "triangles": 13052,
+    "drawCalls": 14,
+    "geometries": 7,
+    "textures": 10,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "hand",
+    "v": 3,
+    "view": "detail",
+    "triangles": 10172,
+    "drawCalls": 12,
+    "geometries": 6,
+    "textures": 10,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "hand",
+    "v": 4,
+    "view": "hero",
+    "triangles": 15068,
+    "drawCalls": 14,
+    "geometries": 7,
+    "textures": 8,
+    "glbBytes": 87464,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "hand",
+    "v": 4,
+    "view": "detail",
+    "triangles": 12188,
+    "drawCalls": 12,
+    "geometries": 6,
+    "textures": 8,
+    "glbBytes": 87464,
+    "ready": true,
+    "status": "ok"
+  }
+]
