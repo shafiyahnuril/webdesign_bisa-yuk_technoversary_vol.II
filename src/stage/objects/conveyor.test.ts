@@ -4,7 +4,7 @@ import { Conveyor, CONVEYOR_SPECS } from "./conveyor";
 
 function triangleCount(root: THREE.Object3D): number {
   let tris = 0;
-  root.traverse((obj) => {
+  root.traverseVisible((obj) => {
     if (obj instanceof THREE.InstancedMesh) {
       const g = obj.geometry;
       const base = g.index ? g.index.count / 3 : (g.getAttribute("position")?.count ?? 0) / 3;
@@ -51,6 +51,12 @@ describe("O-CONVEYOR (fasilitas pemilahan)", () => {
     expect(conveyor.getActiveItemCount()).toBe(40);
     expect(conveyor.getActiveSprayCount()).toBe(160);
     expect(triangleCount(conveyor.group)).toBeLessThanOrEqual(9000);
+    const batch = conveyor.group.getObjectByName("O-CONVEYOR-ROLLERS") as THREE.InstancedMesh;
+    conveyor.update(0.31);
+    const matrix = new THREE.Matrix4();
+    batch.getMatrixAt(2, matrix);
+    expect(matrix.elements[0]).toBeCloseTo(conveyor.rollers[2]!.matrix.elements[0]!);
+    expect(conveyor.rollers[2]!.rotation.z).not.toBe(0);
 
     conveyor.setCompactMode(true);
     expect(conveyor.getActiveItemCount()).toBe(20);
