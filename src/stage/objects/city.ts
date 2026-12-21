@@ -1,10 +1,17 @@
 import * as THREE from "three";
-import { createClayMaterial } from "../materials/clay";
 import { QUALITY_PRESETS, type QualityConfig } from "../quality";
 import { makeWindowAtlas } from "../textures/canvas-assets";
+import { makeCityConcrete } from "../textures/city-concrete";
 import { disposeObject } from "../util/dispose";
 import { clamp, clamp01, lerp } from "../util/math";
 import { createRng, rngRange } from "../util/rng";
+import {
+  buildCityBridge,
+  buildCityGeometry,
+  buildFloatingBag,
+  buildFloatingCup,
+} from "./realism-city";
+import { box, mergeParts, tint } from "./realism-geometry";
 import type { WaterSystem } from "./water";
 
 export const TRASH_COUNT_DESKTOP = 28;
@@ -44,16 +51,19 @@ function createCityMaterial(
     roughness?: number;
     transparent?: boolean;
     opacity?: number;
+    vertexColors?: boolean;
   },
   lowQuality: boolean,
 ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
   if (!lowQuality) {
-    return createClayMaterial(opts);
+    return new THREE.MeshStandardMaterial({ ...opts, depthWrite: !opts.transparent });
   }
   const mat = new THREE.MeshLambertMaterial({
     color: opts.color,
     transparent: opts.transparent ?? false,
     opacity: opts.opacity ?? 1,
+    vertexColors: opts.vertexColors ?? false,
+    depthWrite: !opts.transparent,
     side: THREE.FrontSide,
   });
   // Hilangkan fetch PMREM cubeUV pada tier LOW sambil mempertahankan Directional/HemisphereLight + FogExp2
@@ -73,22 +83,23 @@ function buildWindowMaterial(
 } {
   if (!useAtlas) {
     return {
-      material: createCityMaterial({ color: "#12294A", roughness: 0.82 }, lowQuality),
+      material: createCityMaterial(
+        { color: "#3c526b", roughness: 0.82, vertexColors: true },
+        lowQuality,
+      ),
       texture: null,
     };
   }
   const atlas = makeWindowAtlas();
-  atlas.wrapS = THREE.RepeatWrapping;
-  atlas.wrapT = THREE.RepeatWrapping;
-  atlas.repeat.set(2, 3);
   return {
     material: new THREE.MeshStandardMaterial({
-      color: "#12294A",
-      roughness: 0.78,
-      metalness: 0,
+      color: "#526981",
+      roughness: 0.73,
+      metalness: 0.09,
+      vertexColors: true,
       emissive: new THREE.Color("#8FB0CC"),
       emissiveMap: atlas,
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.86,
     }),
     texture: atlas,
   };
@@ -128,6 +139,7 @@ export class CityEnvironment {
   private readonly bottleCapacity: number;
   private readonly minTrashVisible: number;
   private readonly windowAtlasTex: THREE.CanvasTexture | null;
+  private readonly concreteTex: THREE.DataTexture | null;
 
   // Objek bantu pakai-ulang (nol alokasi per frame)
   private readonly _mat = new THREE.Matrix4();
@@ -163,16 +175,20 @@ export class CityEnvironment {
 
     const rng = createRng(7);
 
-    // 1. Kota 3 lapis (InstancedMesh BoxGeometry)
-    const unitBox = new THREE.BoxGeometry(1, 1, 1);
-    unitBox.translate(0, 0.5, 0);
-
-    const farMat = createCityMaterial({ color: "#0F2036", roughness: 0.85 }, lowQuality);
+    const farMat = createCityMaterial(
+      { color: "#314362", roughness: 0.85, vertexColors: true },
+      lowQuality,
+    );
     const winSetup = buildWindowMaterial(quality.windowAtlas && !isPortrait, lowQuality);
     this.windowAtlasTex = winSetup.texture;
-    const nearMat = createCityMaterial({ color: "#12294A", roughness: 0.8 }, lowQuality);
+    const color = new THREE.Color();
+    const instanceShade = ["#f0f3ff", "#aab8c9", "#c7e2ec", "#b5c5df", "#ecf7f8"];
 
-    this.farBuildings = new THREE.InstancedMesh(unitBox, farMat, farCount);
+    this.farBuildings = new THREE.InstancedMesh(
+      buildCityGeometry("tower", compact),
+      farMat,
+      farCount,
+    );
     this.farBuildings.name = "O-CITY-FAR";
     for (let i = 0; i < farCount; i++) {
       const x = -28 + (i / farCount) * 56 + rngRange(rng, -0.4, 0.4);
@@ -185,11 +201,16 @@ export class CityEnvironment {
       this._scale.set(w, h, d);
       this._mat.compose(this._pos, this._quat, this._scale);
       this.farBuildings.setMatrixAt(i, this._mat);
+      this.farBuildings.setColorAt(i, color.set(instanceShade[i % instanceShade.length]!));
     }
     this.farBuildings.instanceMatrix.needsUpdate = true;
     this.farGroup.add(this.farBuildings);
 
-    this.midBuildings = new THREE.InstancedMesh(unitBox, winSetup.material, midCount);
+    this.midBuildings = new THREE.InstancedMesh(
+      buildCityGeometry("office", compact),
+      winSetup.material,
+      midCount,
+    );
     this.midBuildings.name = "O-CITY-MID";
     for (let i = 0; i < midCount; i++) {
       const x = -23 + (i / midCount) * 46 + rngRange(rng, -0.35, 0.35);
@@ -198,15 +219,20 @@ export class CityEnvironment {
       const h = rngRange(rng, 2.4, 9.6);
       const d = rngRange(rng, 1.3, 2.4);
       this._pos.set(x, -0.35, z);
-      this._quat.identity();
+      this._quat.setFromAxisAngle(this._up, Math.sin(i * 2.29) * 0.12);
       this._scale.set(w, h, d);
       this._mat.compose(this._pos, this._quat, this._scale);
       this.midBuildings.setMatrixAt(i, this._mat);
+      this.midBuildings.setColorAt(i, color.set(instanceShade[i % instanceShade.length]!));
     }
     this.midBuildings.instanceMatrix.needsUpdate = true;
     this.midGroup.add(this.midBuildings);
 
-    this.nearBuildings = new THREE.InstancedMesh(unitBox, nearMat, nearCount);
+    this.nearBuildings = new THREE.InstancedMesh(
+      buildCityGeometry("apartments", compact),
+      winSetup.material,
+      nearCount,
+    );
     this.nearBuildings.name = "O-CITY-NEAR";
     const nearXs = [-5.4, 2.8, 7.6];
     for (let i = 0; i < nearCount; i++) {
@@ -218,20 +244,29 @@ export class CityEnvironment {
       this._scale.set(w, h, d);
       this._mat.compose(this._pos, this._quat, this._scale);
       this.nearBuildings.setMatrixAt(i, this._mat);
+      this.nearBuildings.setColorAt(i, color.set(instanceShade[(i + 2) % instanceShade.length]!));
     }
     this.nearBuildings.instanceMatrix.needsUpdate = true;
     this.nearGroup.add(this.nearBuildings);
 
     // 2. Tanggul + Pagar (O-EMBANK) sepanjang sisi utara kanal agar tidak menghalangi kamera
-    const embMat = createCityMaterial({ color: "#12294A", roughness: 0.82 }, lowQuality);
+    const embMat = createCityMaterial({ color: "#53677e", roughness: 0.83 }, lowQuality);
+    this.concreteTex = lowQuality ? null : makeCityConcrete();
+    if (embMat instanceof THREE.MeshStandardMaterial) {
+      embMat.map = embMat.roughnessMap = embMat.bumpMap = this.concreteTex;
+      embMat.bumpScale = 0.12;
+    }
     const wallGeom = new THREE.BoxGeometry(40, 1.2, 0.6);
     this.embankmentWall = new THREE.Mesh(wallGeom, embMat);
     this.embankmentWall.name = "O-EMBANK-WALL";
     this.embankmentWall.position.set(0, -0.15, -6.2);
     this.nearGroup.add(this.embankmentWall);
 
-    const postGeom = new THREE.BoxGeometry(0.11, 0.62, 0.11);
-    const postMat = createCityMaterial({ color: "#1E3A5F", roughness: 0.78 }, lowQuality);
+    const postGeom = mergeParts([
+      box(0.065, 0.6, 0.065, 0, 0, 0),
+      box(0.16, 0.06, 0.16, 0, -0.25, 0),
+    ]);
+    const postMat = createCityMaterial({ color: "#4b6078", roughness: 0.53 }, lowQuality);
     this.fencePosts = new THREE.InstancedMesh(postGeom, postMat, fenceCount);
     this.fencePosts.name = "O-EMBANK-FENCE";
     for (let i = 0; i < fenceCount; i++) {
@@ -243,42 +278,29 @@ export class CityEnvironment {
       this.fencePosts.setMatrixAt(i, this._mat);
     }
     this.fencePosts.instanceMatrix.needsUpdate = true;
-    this.nearGroup.add(this.fencePosts);
+    const rails = new THREE.Mesh(
+      mergeParts([box(39.3, 0.066, 0.064, 0, 1.02, -6.05), box(39.3, 0.035, 0.04, 0, 0.74, -6.05)]),
+      postMat,
+    );
+    const coping = new THREE.Mesh(box(40, 0.12, 0.76, 0, 0.43, -6.2), embMat);
+    this.nearGroup.add(this.fencePosts, rails, coping);
 
     // 3. Jembatan lengkung (O-BRIDGE) di x = -0.12 -> dilalui kamera sekitar t = 0.49
     this.bridgeGroup.name = "O-BRIDGE";
     this.bridgeGroup.position.set(-0.12, 0, 0);
-    const bridgeMat = createCityMaterial({ color: "#12294A", roughness: 0.8 }, lowQuality);
-    const archCurve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(0, -0.4, -7.2),
-      new THREE.Vector3(0, 2.35, 0),
-      new THREE.Vector3(0, -0.4, 7.2),
+    const bridgeMat = createCityMaterial(
+      { color: "#586c87", roughness: 0.73, vertexColors: true },
+      lowQuality,
     );
-    const archGeom = new THREE.TubeGeometry(archCurve, 24, 0.25, 8, false);
-    const archMeshLeft = new THREE.Mesh(archGeom, bridgeMat);
-    archMeshLeft.position.x = -1.25;
-    const archMeshRight = new THREE.Mesh(archGeom, bridgeMat);
-    archMeshRight.position.x = 1.25;
-
-    const deckGeom = new THREE.BoxGeometry(3.0, 0.5, 26);
-    const deckMesh = new THREE.Mesh(deckGeom, bridgeMat);
-    deckMesh.position.set(0, 1.95, 0);
-
-    const pierGeom = new THREE.BoxGeometry(2.6, 2.6, 0.75);
-    const pierFar = new THREE.Mesh(pierGeom, bridgeMat);
-    pierFar.position.set(0, 0.7, -5.8);
-    const pierNear = new THREE.Mesh(pierGeom, bridgeMat);
-    pierNear.position.set(0, 0.7, 5.8);
-
-    this.bridgeGroup.add(archMeshLeft, archMeshRight, deckMesh, pierFar, pierNear);
+    const bridge = new THREE.Mesh(buildCityBridge(compact), bridgeMat);
+    this.bridgeGroup.add(bridge);
 
     // 4. Sampah mengambang (O-TRASH): kantong, gelas, botol
     this.bagCapacity = compact ? 5 : 10;
     this.cupCapacity = compact ? 5 : 9;
     this.bottleCapacity = this.totalTrashCount - this.bagCapacity - this.cupCapacity;
 
-    const bagGeom = new THREE.IcosahedronGeometry(0.5, 1);
-    bagGeom.scale(1.0, 0.28, 0.82);
+    const bagGeom = buildFloatingBag(compact);
     const bagMat = createCityMaterial(
       {
         color: "#E6EAF2",
@@ -289,9 +311,12 @@ export class CityEnvironment {
       lowQuality,
     );
 
-    const cupGeom = new THREE.ConeGeometry(0.35, 0.7, 12);
-    cupGeom.rotateZ(Math.PI * 0.45);
-    const cupMat = createCityMaterial({ color: "#9CC6EA", roughness: 0.72 }, lowQuality);
+    const cupGeom = buildFloatingCup(compact);
+    const cupMat = createCityMaterial(
+      { color: "#a1bdd5", roughness: 0.51, vertexColors: true },
+      lowQuality,
+    );
+    tint(cupGeom, "#dbe8f1");
 
     const lowBottleGeom = buildLowBottleGeometry();
     const lowBottleMat = createCityMaterial(
@@ -427,7 +452,8 @@ export class CityEnvironment {
 
   dispose(): void {
     this.group.removeFromParent();
-    disposeObject(this.group);
+    disposeObject(this.group, { textures: false });
     this.windowAtlasTex?.dispose();
+    this.concreteTex?.dispose();
   }
 }
