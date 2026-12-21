@@ -1,0 +1,85 @@
+# Pose genggam kanan. Sculta Z-up memakai (x,-z,y) dan mempertahankan pivot v1.
+# Profil telapak berlanjut ke pergelangan tanpa potongan atau kapsul terpisah.
+def oval(x,y,rx,ry,n) = [(x+rx*cos(2*pi*i/n),y+ry*sin(2*pi*i/n)) for i in range(n)]
+arm_sections = [
+  (-1.661,3.30,0.020,0.020),(-1.631,3.318,0.095,0.082),
+  (-1.560,3.278,0.198,0.143),(-1.460,3.195,0.314,0.188),
+  (-1.330,2.995,0.436,0.197),(-1.120,2.604,0.440,0.198),
+  (-0.900,2.15,0.421,0.195),(-0.700,1.74,0.412,0.181),
+  (-0.490,1.31,0.370,0.168),(-0.300,0.92,0.340,0.150),
+  (-0.160,0.63,0.300,0.139),(-0.060,0.43,0.255,0.148),
+  (0.015,0.300,0.212,0.183),(0.087,0.170,0.220,0.246),
+  (0.150,0.098,0.220,0.296),(0.220,0.054,0.204,0.340),
+  (0.320,0.020,0.191,0.378),(0.430,0.010,0.175,0.405),
+  (0.550,0.000,0.168,0.416),(0.670,-0.014,0.161,0.421),
+  (0.770,-0.024,0.152,0.402),(0.825,-0.030,0.138,0.366),
+  (0.876,-0.041,0.108,0.286),(0.911,-0.057,0.069,0.174),
+  (0.929,-0.062,0.018,0.044)
+]
+_arm = loft([(h,oval(x,0,rx,ry,16)) for (h,x,rx,ry) in arm_sections],segs=16)
+
+# Penampang jari menyempit di antara sendi dan mengikuti keliling botol.
+# Tiap baris berisi jarak sepanjang -X, offset tinggi, posisi -Z dan dua jari-jari.
+finger_sections = [
+  (0.055,0.000,0.295,0.075,0.063),(0.125,0.000,0.335,0.084,0.091),
+  (0.200,-0.002,0.358,0.084,0.077),(0.284,-0.002,0.355,0.076,0.081),
+  (0.361,0.003,0.371,0.079,0.083),(0.420,0.001,0.390,0.069,0.081),
+  (0.472,-0.003,0.401,0.066,0.089),(0.527,-0.008,0.411,0.070,0.092),
+  (0.574,-0.014,0.397,0.064,0.078),(0.623,-0.021,0.369,0.057,0.076),
+  (0.667,-0.031,0.350,0.060,0.077),(0.706,-0.040,0.320,0.055,0.075),
+  (0.735,-0.045,0.290,0.035,0.057),(0.749,-0.048,0.275,0.012,0.022)
+]
+def finger_height(h,dy,d,lift) = h+dy+lift*d/0.749+0.050*(0.41-h)*sin(pi*d/0.749)
+def finger(h,size,shorten,lift) = loft([
+  (d-shorten*d/0.749,oval(finger_height(h,dy,d,lift),z-(1-size)*(1-d/0.749)*0.16,rx*size,ry*size,12))
+  for (d,dy,z,rx,ry) in finger_sections
+],segs=12) | rot(0,-90,0)
+
+thumb_sections = [
+  (0.030,0.442,-0.253,0.135,0.114),(0.110,0.480,-0.309,0.126,0.111),
+  (0.191,0.536,-0.352,0.110,0.100),(0.264,0.624,-0.377,0.093,0.092),
+  (0.321,0.678,-0.397,0.087,0.101),(0.379,0.711,-0.382,0.077,0.077),
+  (0.438,0.744,-0.397,0.076,0.084),(0.490,0.763,-0.381,0.070,0.075),
+  (0.532,0.765,-0.377,0.065,0.069),(0.569,0.756,-0.369,0.058,0.065),
+  (0.601,0.741,-0.354,0.044,0.050),(0.624,0.727,-0.340,0.014,0.018)
+]
+_thumb = loft([(d,oval(h,z,rx,ry,12)) for (d,h,z,rx,ry) in thumb_sections],segs=12) | rot(0,-90,0)
+
+# Union menyatukan kulit dan subdivision menghaluskan pangkal jari.
+# Koreksi lebar melintang mengimbangi penyusutan subdivision.
+body = union([_arm, finger(0.754,0.98,0.013,0.018), finger(0.536,1.03,0,0.018),
+  finger(0.334,0.95,0.019,0.022), finger(0.161,0.82,0.060,0.038), _thumb])
+  | subsurf(levels=1)
+  | decimate(faces=2600)
+  | scale(1,1.02,1)
+  | mat("skin",color=(0.81,0.66,0.575),roughness=0.68)
+  | smooth(90)
+  | vcolor(low=(0.91,0.86,0.82),high=(1,0.94,0.91),axis=z,ao=0.10)
+
+# Plat kuku tipis dengan lebar melengkung, mengikuti penampang jari.
+# Setiap baris memuat pusat dan jari-jari kulit pada irisan setempat.
+nail_sections = [
+  (0.601,-0.018,0.382,0.060,0.077,0.44),(0.620,-0.021,0.370,0.057,0.076,0.70),
+  (0.650,-0.027,0.357,0.059,0.077,0.82),(0.680,-0.034,0.339,0.058,0.076,0.82),
+  (0.704,-0.040,0.322,0.055,0.075,0.74),(0.721,-0.043,0.305,0.045,0.065,0.49)
+]
+def keratin(part) = part | mat("keratin",color=(0.84,0.69,0.65),roughness=0.49) | smooth(75) | vcolor(low=(1,0.97,0.94),high=(0.91,0.85,0.83),axis=x)
+def nail_line(d,dy,z,rx,ry,w,h,size,shorten,lift) = [(-d+shorten*d/0.749,z-(1-size)*(1-d/0.749)*0.16+(ry*size+0.003)*cos(w*i/3),finger_height(h,dy,d,lift)+rx*size*sin(w*i/3)) for i in range(-3,4)]
+def nail(h,size,shorten,lift) = sheet([nail_line(d,dy,z,rx,ry,w,h,size,shorten,lift) for (d,dy,z,rx,ry,w) in nail_sections],t=0.009)
+
+_index_nail = nail(0.754,0.98,0.013,0.018)
+_middle_nail = nail(0.536,1.03,0,0.018)
+_ring_nail = nail(0.334,0.95,0.019,0.022)
+_little_nail = nail(0.161,0.82,0.060,0.038)
+
+def thumb_line(d,y,z,rx,ry,w) = [(-d,z-(ry+0.003)*cos(w*i/3),y+rx*sin(w*i/3)) for i in range(-3,4)]
+_thumb_nail = sheet([
+  thumb_line(0.504,0.764,-0.380,0.068,0.073,0.42),
+  thumb_line(0.524,0.764,-0.377,0.066,0.070,0.67),
+  thumb_line(0.549,0.762,-0.373,0.062,0.067,0.79),
+  thumb_line(0.572,0.755,-0.368,0.056,0.063,0.75),
+  thumb_line(0.586,0.747,-0.361,0.050,0.057,0.43)
+],t=0.009)
+
+# Satu mesh kuku memakai satu bahan PBR.
+nails = keratin(union([_index_nail,_middle_nail,_ring_nail,_little_nail,_thumb_nail])) | scale(1,1.02,1)
