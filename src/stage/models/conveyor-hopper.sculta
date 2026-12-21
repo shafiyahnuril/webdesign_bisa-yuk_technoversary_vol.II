@@ -1,0 +1,8 @@
+# Corong baja, Z model naik; sumbu -Y menghadap kamera.
+_rim = [(-1.15,-0.72), (1.15,-0.72), (1.27,-0.59), (1.27,0.59), (1.15,0.72), (-1.15,0.72), (-1.27,0.59), (-1.27,-0.59)]
+_outlet = [(x*0.51,y*0.67) for (x,y) in _rim]
+_inner = [(x*0.92,y*0.88) for (x,y) in _rim]
+_throat = [(x*0.46,y*0.54) for (x,y) in _rim]
+_body = loft([(-0.85,_outlet), (-0.63,_outlet), (0.71,_rim), (0.85,_rim)])
+_bore = loft([(-0.92,_throat), (-0.64,_throat), (0.72,_inner), (0.92,_inner)])
+hopper = _body | cut(_bore) | mat("painted steel", color=(0.11,0.22,0.23), metallic=0.48, roughness=0.45)
