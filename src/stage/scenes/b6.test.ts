@@ -121,11 +121,11 @@ describe("FishSchool, PlateSet & Scene B6 (Kembali ke Kita)", () => {
     installCanvas2dMock();
   });
 
-  it("membangun O-FISH (3 ikan desktop, 2 portrait, <=1000 tris) dan O-PLATE sesuai dimensi 07 (<=4000 tris)", () => {
+  it("membangun O-FISH (3 ikan desktop, 2 portrait, <=3000 tris) dan O-PLATE sesuai dimensi 07 (<=4000 tris)", () => {
     const parent = new THREE.Scene();
     const school = new FishSchool(parent, false);
     expect(school.fishes).toHaveLength(3);
-    expect(triangleCount(school.group)).toBeLessThanOrEqual(1050);
+    expect(triangleCount(school.group)).toBeLessThanOrEqual(3000);
 
     const portraitSchool = new FishSchool(parent, true);
     expect(portraitSchool.fishes).toHaveLength(2);

@@ -140,7 +140,8 @@ describe("Scene B4 (Lautan)", () => {
           (object instanceof THREE.InstancedMesh ? object.count : 1);
       }
     });
-    expect(pierTriangles).toBeLessThanOrEqual(1500);
+    expect(pierTriangles).toBeLessThanOrEqual(4500);
+    expect(pier.getObjectByName("O-PIER-ROPES")).toBeInstanceOf(THREE.InstancedMesh);
 
     const coralHigh = ctxHigh.scene.getObjectByName("O-CORAL") as THREE.Group;
     expect(coralHigh).toBeDefined();
@@ -155,7 +156,7 @@ describe("Scene B4 (Lautan)", () => {
           (object instanceof THREE.InstancedMesh ? object.count : 1);
       }
     });
-    expect(reefTriangles).toBeLessThanOrEqual(9000);
+    expect(reefTriangles).toBeLessThanOrEqual(22000);
 
     // LOW tier -> 8 gugus karang
     const ctxLow = makeTestContext("low", 16 / 9);

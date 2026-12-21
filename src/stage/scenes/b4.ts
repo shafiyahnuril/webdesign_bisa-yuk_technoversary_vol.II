@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CUES, PALETTE } from "@/lib/tokens";
 import type { Scene } from "../director";
 import { CoralReef } from "../objects/coral";
-import { createPier } from "../objects/pier";
+import { createPier, PIER_POST_POSITIONS } from "../objects/pier";
 import { ensureWaterSystem, type WaterSystem } from "../objects/water";
 import type { StageContext } from "../stage";
 import { disposeObject } from "../util/dispose";
@@ -236,14 +236,23 @@ export function createB4Scene(): Scene {
       pier.position.set(0, -0.3 * pierRise, 0);
       pier.visible = true;
 
-      // Terumbu karang dibiarkan tetap berwarna alami hingga akhir adegan.
+      // Terumbu karang dibiarkan tetap berwarna alami hingga akhir adegan + kaustik halus di pasir
       coral.group.visible = t >= 0.35;
       coral.setBleach(0);
+      coral.setCausticTime(waveTime, 0.36 * underwater);
 
       // Botol mengapung dengan buoyancy teredam mengikuti ketinggian + normal ombak (±5° dari base)
       const bottleX = -0.35 + Math.sin(t * Math.PI) * 0.25;
       const bottleZ = 0.15;
       const waveSample = water.sampleHeightAndNormal(bottleX, bottleZ, waveNormal);
+
+      // Buih tepi benda di sekeliling 4 tiang dermaga dan botol yang mengapung
+      const edgeFoamVis = 1 - underwater * 0.85;
+      for (let i = 0; i < PIER_POST_POSITIONS.length; i++) {
+        const [px, pz] = PIER_POST_POSITIONS[i]!;
+        water.setFoamPoint(i, px, pz, 0.36, 0.85 * edgeFoamVis);
+      }
+      water.setFoamPoint(4, bottleX, bottleZ, 0.5, 0.72 * edgeFoamVis);
 
       baseEuler.set(0, t * 1.1, 1.38);
       baseQuat.setFromEuler(baseEuler);
@@ -278,6 +287,7 @@ export function createB4Scene(): Scene {
       buoyancy.reset();
       if (localGroup) localGroup.visible = false;
       if (water) {
+        water.clearFoamPoints();
         water.setParams({ underwater: 0 });
         water.group.visible = false;
       }
