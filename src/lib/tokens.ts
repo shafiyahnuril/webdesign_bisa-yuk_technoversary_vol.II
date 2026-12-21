@@ -400,7 +400,7 @@ export const LENGTHS_VH = {
 /** Parameter mesin gulir (PROTOTIPE, disetel di T6.1; catat di CHANGELOG_PARAMETER). */
 export const ENGINE = {
   MAX_SPEED_VH: 40,
-  CHASE: 4.5,
+  CHASE: 12,
   GAIN: 1 / 1400,
   REST_DELAY: 350,
   DECAY: 0.12,
