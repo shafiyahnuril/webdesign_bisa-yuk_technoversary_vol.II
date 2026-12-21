@@ -46,6 +46,8 @@ Aset, kode, dan teks **dibuat sendiri**. Tidak ada gambar atau kode dari situs r
 - **Skala dramatis.** Botol sering dibuat besar, dunia (kota, laut, pabrik) kecil dan berlapis di belakang.
 
 ### 4.2 Gaya model 3D: *clay low-poly* [USULAN]
+> **Diperbarui 2026-12-21 (persetujuan pemilik):** gaya visual berpindah ke **realisme natural** (bentuk dan proporsi nyata, ketidakteraturan alami, material PBR dengan tekstur prosedural). Butir 4.1 dan 4.2 di bawah menjadi riwayat gaya awal; palet (4.3), aturan warna, dan prinsip satu aksen per scene tetap berlaku. Lihat `DECISIONS.md`.
+
 - Material matte (roughness 0,7–0,9), *flat-ish shading* dengan normal halus (tidak facet keras), bevel kecil.
 - Satu-satunya material *glossy/transparan*: **botol plastik** dan **air**. Botol harus selalu menjadi objek paling berkilau di layar. Itulah yang membuatnya "tokoh utama".
 - Tidak ada tekstur gambar pada objek. Detail permukaan hanya dari warna, normal sederhana, dan label prosedural (CanvasTexture).
