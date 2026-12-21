@@ -94,7 +94,7 @@ export function createB8Scene(): Scene {
 
       conveyor.setCompactMode(ctx.size.isPortrait || ctx.quality === "low");
       conveyor.group.visible = true;
-      conveyor.update(t);
+      conveyor.update(t, ctx.reducedMotion ? 0 : ctx.uniforms.uTime.value);
 
       // Posisi botol menyusuri sabuk: jatuh corong -> pemilahan -> lorong cuci -> hopper
       let bx = -8.6;

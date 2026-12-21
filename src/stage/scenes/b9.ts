@@ -117,7 +117,7 @@ export function createB9Scene(): Scene {
 
       line.setCompactMode(ctx.size.isPortrait || ctx.quality === "low");
       line.group.visible = true;
-      line.update(t);
+      line.update(t, ctx.reducedMotion ? 0 : ctx.uniforms.uTime.value);
 
       // Botol masuk corong CACAH dan menyusut pada t = 0.00..0.20
       if (t <= 0.2) {

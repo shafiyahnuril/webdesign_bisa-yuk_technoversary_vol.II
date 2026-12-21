@@ -3,6 +3,7 @@ import { CUES, PALETTE } from "@/lib/tokens";
 import type { Scene } from "../director";
 import { CityEnvironment } from "../objects/city";
 import { ensureWaterSystem, type WaterSystem } from "../objects/water";
+import type { QualityConfig } from "../quality";
 import type { StageContext } from "../stage";
 import { BuoyancyController } from "../util/buoyancy";
 import { clamp01, degToRad, easeHeavyIn, lerp, smoothstep } from "../util/math";
@@ -23,6 +24,7 @@ export function createB3Scene(): Scene {
   let ctx: StageContext | null = null;
   let water: WaterSystem | null = null;
   let city: CityEnvironment | null = null;
+  let activeWaterQuality: QualityConfig | null = null;
 
   const fog = new THREE.FogExp2(PALETTE.c3.bg, CUES.c3.fog);
   const lookAt = new THREE.Vector3();
@@ -72,6 +74,16 @@ export function createB3Scene(): Scene {
 
     update(t: number, _p?: number, dt = 0) {
       if (!ctx || !water || !city) return;
+      const quality = ctx.qualityConfig;
+      if (quality !== activeWaterQuality) {
+        activeWaterQuality = quality;
+        // Botol transmisif ikut merender lingkungan; batasi subdivisi khusus sungai.
+        const riverSegments = quality.tier === "high" ? 104 : 88;
+        water.setQuality({
+          ...quality,
+          waterSegments: Math.min(riverSegments, quality.waterSegments),
+        });
+      }
       const uTime = ctx.reducedMotion ? 0 : ctx.uniforms.uTime.value;
       const waveTime = ctx.reducedMotion ? 0 : uTime * 0.65;
       const { bottle, contactShadow } = ctx.shared;
@@ -183,12 +195,16 @@ export function createB3Scene(): Scene {
       if (city) city.group.visible = false;
       if (water) water.group.visible = false;
       if (ctx) {
+        if (activeWaterQuality) water?.setQuality(ctx.qualityConfig);
         ctx.scene.fog = null;
       }
+      activeWaterQuality = null;
     },
 
     dispose() {
       // Hanya bebaskan objek lokal B3; water/bottle/contactShadow milik bersama Stage.
+      if (ctx && activeWaterQuality) water?.setQuality(ctx.qualityConfig);
+      activeWaterQuality = null;
       city?.dispose();
       city = null;
       water = null;
