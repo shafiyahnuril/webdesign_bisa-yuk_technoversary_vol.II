@@ -1,0 +1,97 @@
+# Dermaga v4 (realistis natural) — dibuat dengan Sculta.
+# Pemetaan koordinat: Three(X,Y,Z) -> Sculta(X, -Z, Y).
+
+wood = (0.62, 0.50, 0.36)
+wood_light = (0.72, 0.60, 0.44)
+wood_dark = (0.45, 0.36, 0.26)
+algae = (0.28, 0.34, 0.24)
+metal = (0.42, 0.42, 0.40)
+
+# Tiang meruncing (lebih tebal di bawah). Three y center -0.2, height 4.
+posts = union([
+  cone(0.145, 0.105, 4.0, segs=16, at=(2.15, 1.2, -0.2)),
+  cone(0.150, 0.108, 4.05, segs=16, at=(3.25, 1.2, -0.18)),
+  cone(0.142, 0.102, 3.96, segs=16, at=(2.30, 2.5, -0.22)),
+  cone(0.148, 0.106, 4.02, segs=16, at=(3.40, 2.5, -0.19))
+]) | mat("post_wood", color=wood, roughness=0.9)
+
+# Zona garis air bertingkat (gradasi warna: alga gelap -> transisi -> kayu basah).
+water_low = union([
+  cyl(0.150, 0.55, segs=12, at=(2.15, 1.2, -1.72)),
+  cyl(0.155, 0.55, segs=12, at=(3.25, 1.2, -1.70)),
+  cyl(0.147, 0.55, segs=12, at=(2.30, 2.5, -1.74)),
+  cyl(0.153, 0.55, segs=12, at=(3.40, 2.5, -1.71))
+]) | mat("water_low", color=(0.24, 0.30, 0.20), roughness=0.96)
+water_mid = union([
+  cyl(0.148, 0.50, segs=12, at=(2.15, 1.2, -1.20)),
+  cyl(0.153, 0.50, segs=12, at=(3.25, 1.2, -1.18)),
+  cyl(0.145, 0.50, segs=12, at=(2.30, 2.5, -1.22)),
+  cyl(0.151, 0.50, segs=12, at=(3.40, 2.5, -1.19))
+]) | mat("water_mid", color=(0.34, 0.38, 0.28), roughness=0.94)
+water_top = union([
+  cyl(0.146, 0.45, segs=12, at=(2.15, 1.2, -0.74)),
+  cyl(0.151, 0.45, segs=12, at=(3.25, 1.2, -0.72)),
+  cyl(0.143, 0.45, segs=12, at=(2.30, 2.5, -0.76)),
+  cyl(0.149, 0.45, segs=12, at=(3.40, 2.5, -0.73))
+]) | mat("water_top", color=(0.44, 0.44, 0.34), roughness=0.92)
+
+# Tali pengikat di dekat kepala tiang.
+ropes = union([
+  torus(0.135, 0.022, segs=16, rings=8, at=(2.15, 1.2, 1.42)),
+  torus(0.138, 0.022, segs=16, rings=8, at=(3.25, 1.2, 1.45)),
+  torus(0.132, 0.022, segs=16, rings=8, at=(2.30, 2.5, 1.40)),
+  torus(0.136, 0.022, segs=16, rings=8, at=(3.40, 2.5, 1.43))
+]) | mat("rope", color=(0.58, 0.50, 0.36), roughness=0.95)
+
+# Teritip/gundukan kecil.
+barnacles = union([
+  icosphere(0.035, subdiv=1, at=(2.28, 1.13, -0.95)),
+  icosphere(0.03, subdiv=1, at=(2.04, 1.28, -1.15)),
+  icosphere(0.028, subdiv=1, at=(3.37, 1.12, -0.85)),
+  icosphere(0.032, subdiv=1, at=(3.14, 1.30, -1.25)),
+  icosphere(0.034, subdiv=1, at=(2.42, 2.42, -1.00)),
+  icosphere(0.027, subdiv=1, at=(2.18, 2.60, -1.20)),
+  icosphere(0.033, subdiv=1, at=(3.52, 2.43, -0.90)),
+  icosphere(0.029, subdiv=1, at=(3.28, 2.60, -1.30))
+]) | mat("barnacles", color=(0.70, 0.66, 0.54), roughness=0.95)
+
+# Balok silang.
+beams = union([
+  box(1.82, 0.17, 0.16, at=(2.78, 1.2, 1.52)),
+  box(1.82, 0.17, 0.16, at=(2.78, 2.5, 1.52))
+]) | bevel(outer_rim, 0.015, segs=1) | mat("beam", color=wood_dark, roughness=0.86)
+
+# Papan dek dengan lebar bervariasi (total footprint tetap ~sama dengan v1).
+planks_a = union([
+  box(0.17, 1.86, 0.12, at=(2.045, 1.85, 1.685)),
+  box(0.16, 1.86, 0.12, at=(2.434, 1.85, 1.690)),
+  box(0.18, 1.86, 0.12, at=(2.840, 1.85, 1.684)),
+  box(0.205, 1.86, 0.12, at=(3.228, 1.85, 1.680)),
+  box(0.185, 1.86, 0.12, at=(3.612, 1.85, 1.682))
+]) | mat("plank_a", color=wood_light, roughness=0.84)
+planks_b = union([
+  box(0.20, 1.86, 0.12, at=(2.242, 1.85, 1.676)),
+  box(0.21, 1.86, 0.12, at=(2.632, 1.85, 1.678)),
+  box(0.17, 1.86, 0.12, at=(3.028, 1.85, 1.692)),
+  box(0.165, 1.86, 0.12, at=(3.426, 1.85, 1.688))
+]) | mat("plank_b", color=(0.66, 0.54, 0.39), roughness=0.87)
+
+# Papan fasia tepi.
+fascia = union([
+  box(1.80, 0.08, 0.10, at=(2.82, 0.93, 1.63)),
+  box(1.80, 0.08, 0.10, at=(2.82, 2.77, 1.63))
+]) | mat("fascia", color=(0.58, 0.46, 0.34), roughness=0.9)
+
+# Kepala paku.
+nails = union([
+  cyl(0.018, 0.018, segs=6, at=(2.05, 1.2, 1.754)),
+  cyl(0.018, 0.018, segs=6, at=(2.24, 1.2, 1.746)),
+  cyl(0.018, 0.018, segs=6, at=(2.63, 1.2, 1.748)),
+  cyl(0.018, 0.018, segs=6, at=(3.03, 1.2, 1.762)),
+  cyl(0.018, 0.018, segs=6, at=(3.43, 1.2, 1.758)),
+  cyl(0.018, 0.018, segs=6, at=(2.05, 2.5, 1.755)),
+  cyl(0.018, 0.018, segs=6, at=(2.44, 2.5, 1.750)),
+  cyl(0.018, 0.018, segs=6, at=(2.84, 2.5, 1.754)),
+  cyl(0.018, 0.018, segs=6, at=(3.23, 2.5, 1.758)),
+  cyl(0.018, 0.018, segs=6, at=(3.61, 2.5, 1.752))
+]) | mat("nails", color=metal, metallic=0.75, roughness=0.42)
