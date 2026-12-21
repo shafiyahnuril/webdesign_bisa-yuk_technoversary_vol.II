@@ -19,6 +19,7 @@
     "format": "prettier --write .",
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "analyze": "vite build --mode analyze",
+    "compare:capture": "node scripts/compare-capture.mjs",
     "capture": "node scripts/capture.mjs"
   },
   "dependencies": {
