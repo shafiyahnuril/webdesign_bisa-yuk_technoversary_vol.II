@@ -1,0 +1,72 @@
+[
+  {
+    "obj": "bins",
+    "v": 2,
+    "view": "hero",
+    "triangles": 344,
+    "drawCalls": 16,
+    "geometries": 16,
+    "textures": 5,
+    "glbBytes": 29244,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "bins",
+    "v": 2,
+    "view": "detail",
+    "triangles": 308,
+    "drawCalls": 13,
+    "geometries": 13,
+    "textures": 5,
+    "glbBytes": 29244,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "bins",
+    "v": 3,
+    "view": "hero",
+    "triangles": 12992,
+    "drawCalls": 70,
+    "geometries": 70,
+    "textures": 11,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "bins",
+    "v": 3,
+    "view": "detail",
+    "triangles": 11224,
+    "drawCalls": 49,
+    "geometries": 49,
+    "textures": 11,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "bins",
+    "v": 4,
+    "view": "hero",
+    "triangles": 920,
+    "drawCalls": 40,
+    "geometries": 40,
+    "textures": 5,
+    "glbBytes": 79032,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "bins",
+    "v": 4,
+    "view": "detail",
+    "triangles": 756,
+    "drawCalls": 33,
+    "geometries": 33,
+    "textures": 5,
+    "glbBytes": 79032,
+    "ready": true,
+    "status": "ok"
+  }
+]

@@ -1,0 +1,72 @@
+[
+  {
+    "obj": "pier",
+    "v": 2,
+    "view": "hero",
+    "triangles": 534,
+    "drawCalls": 5,
+    "geometries": 5,
+    "textures": 2,
+    "glbBytes": 27652,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "pier",
+    "v": 2,
+    "view": "detail",
+    "triangles": 534,
+    "drawCalls": 5,
+    "geometries": 5,
+    "textures": 2,
+    "glbBytes": 27652,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "pier",
+    "v": 3,
+    "view": "hero",
+    "triangles": 10278,
+    "drawCalls": 114,
+    "geometries": 114,
+    "textures": 4,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "pier",
+    "v": 3,
+    "view": "detail",
+    "triangles": 5846,
+    "drawCalls": 73,
+    "geometries": 73,
+    "textures": 4,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "pier",
+    "v": 4,
+    "view": "hero",
+    "triangles": 2822,
+    "drawCalls": 12,
+    "geometries": 12,
+    "textures": 2,
+    "glbBytes": 136508,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "pier",
+    "v": 4,
+    "view": "detail",
+    "triangles": 2646,
+    "drawCalls": 11,
+    "geometries": 11,
+    "textures": 2,
+    "glbBytes": 136508,
+    "ready": true,
+    "status": "ok"
+  }
+]
