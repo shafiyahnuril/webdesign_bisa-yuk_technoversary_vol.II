@@ -1,0 +1,72 @@
+[
+  {
+    "obj": "coral",
+    "v": 2,
+    "view": "hero",
+    "triangles": 8702,
+    "drawCalls": 21,
+    "geometries": 9,
+    "textures": 2,
+    "glbBytes": 142736,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "coral",
+    "v": 2,
+    "view": "detail",
+    "triangles": 5392,
+    "drawCalls": 13,
+    "geometries": 9,
+    "textures": 2,
+    "glbBytes": 142736,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "coral",
+    "v": 3,
+    "view": "hero",
+    "triangles": 26994,
+    "drawCalls": 11,
+    "geometries": 11,
+    "textures": 17,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "coral",
+    "v": 3,
+    "view": "detail",
+    "triangles": 26994,
+    "drawCalls": 11,
+    "geometries": 11,
+    "textures": 17,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "coral",
+    "v": 4,
+    "view": "hero",
+    "triangles": 8998,
+    "drawCalls": 74,
+    "geometries": 10,
+    "textures": 12,
+    "glbBytes": 149636,
+    "ready": true,
+    "status": "ok"
+  },
+  {
+    "obj": "coral",
+    "v": 4,
+    "view": "detail",
+    "triangles": 5282,
+    "drawCalls": 45,
+    "geometries": 10,
+    "textures": 12,
+    "glbBytes": 149636,
+    "ready": true,
+    "status": "ok"
+  }
+]
