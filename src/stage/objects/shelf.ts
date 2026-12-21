@@ -19,8 +19,8 @@ export const SHELF_SPECS = {
 } as const;
 
 const LEG_XS = [-10.8, 0, 10.8] as const;
-const FLOOR_COLOR = "#93AD9F";
-const WALL_COLOR = "#AEC2B3";
+const FLOOR_COLOR = "#98B0A3";
+const WALL_COLOR = "#E4F6E8";
 const BASEBOARD_COLOR = "#B5C8BA";
 
 /**
@@ -200,10 +200,11 @@ export class Shelf {
 
     const low = quality === "low";
     const texSize = low ? 128 : 512;
+    const roomTexSize = low ? 128 : 256;
     const woodSet = makeShelfWoodSet(texSize);
     const metalSet = makeShelfMetalSet(low ? 128 : 256);
-    const floorSet = makeShopFloorSet(texSize);
-    const wallSet = makeShopWallSet(texSize);
+    const floorSet = makeShopFloorSet(roomTexSize);
+    const wallSet = makeShopWallSet(roomTexSize);
     this.textureSets.push(woodSet, metalSet, floorSet, wallSet);
 
     // --- Plank kayu dicat sage (26 x 0.12 x 1.4) ---
@@ -244,45 +245,45 @@ export class Shelf {
     metalMesh.name = "Shelf_Frame";
 
     // --- Lantai toko: beton poles / teraso sage (70 x 42, pusat z=4) ---
+    // Memakai MeshLambertMaterial + filter ringan agar bidang latar luas tidak menjenuhkan rasterisasi GPU.
     const floorGeom = new THREE.PlaneGeometry(70, 42);
     floorGeom.rotateX(-Math.PI * 0.5);
     floorSet.map.repeat.set(10, 6);
-    floorSet.normalMap.repeat.set(10, 6);
-    floorSet.roughnessMap.repeat.set(10, 6);
-    const floorMat = new THREE.MeshStandardMaterial({
+    floorSet.map.anisotropy = 1;
+    floorSet.map.minFilter = THREE.LinearMipmapNearestFilter;
+    const floorMat = new THREE.MeshLambertMaterial({
       color: FLOOR_COLOR,
       map: floorSet.map,
-      normalMap: floorSet.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: floorSet.roughnessMap,
-      roughness: 1,
-      metalness: 0.02,
-      envMapIntensity: 0.75,
     });
     const floorMesh = new THREE.Mesh(floorGeom, floorMat);
     floorMesh.name = "B10_Floor";
     floorMesh.position.set(2, 0, 4);
 
-    // --- Dinding plester kapur sage (60 x 15, z=-2.4, memudar ke latar di atas) ---
-    const wallGeom = new THREE.PlaneGeometry(60, 15);
+    // --- Dinding plester kapur sage (60 x 4.5, z=-2.4; di atas y=4.5 alpha tekstur sudah 0) ---
+    const wallVisibleRatio = 0.3;
+    const wallHeight = 15 * wallVisibleRatio;
+    const wallGeom = new THREE.PlaneGeometry(60, wallHeight);
+    const wallUv = wallGeom.getAttribute("uv");
+    if (wallUv) {
+      for (let i = 0; i < wallUv.count; i++) {
+        wallUv.setY(i, wallUv.getY(i) * wallVisibleRatio);
+      }
+      wallUv.needsUpdate = true;
+    }
     wallSet.map.repeat.set(10, 1);
-    wallSet.normalMap.repeat.set(10, 1);
-    wallSet.roughnessMap.repeat.set(10, 1);
-    const wallMat = new THREE.MeshStandardMaterial({
+    wallSet.map.anisotropy = 1;
+    wallSet.map.minFilter = THREE.LinearMipmapNearestFilter;
+    // Dinding datar di z=-2,4 menerima cahaya arah merata; MeshBasicMaterial dengan warna terkalibrasi
+    // mempertahankan rona plester yang sama tanpa membebani loop lampu per piksel di latar penuh.
+    const wallMat = new THREE.MeshBasicMaterial({
       color: WALL_COLOR,
       map: wallSet.map,
-      normalMap: wallSet.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: wallSet.roughnessMap,
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: 0.3,
       transparent: true,
       depthWrite: false,
     });
     const wallMesh = new THREE.Mesh(wallGeom, wallMat);
     wallMesh.name = "B10_Wall";
-    wallMesh.position.set(2, 7.5, -2.4);
+    wallMesh.position.set(2, wallHeight * 0.5, -2.4);
     wallMesh.renderOrder = 0;
 
     // --- Plint dinding tipis di pertemuan lantai-dinding ---
