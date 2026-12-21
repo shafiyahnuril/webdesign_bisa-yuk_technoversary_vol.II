@@ -1,6 +1,8 @@
 .chapter {
-  --chapter-left: calc(var(--gutter-page) + 188px);
-  --chapter-right: calc(var(--gutter-page) + 24px);
+  --chapter-left: clamp(324px, 21.5vw, 356px);
+  --chapter-right: var(--gutter-page);
+  --chapter-top: clamp(112px, 13dvh, 136px);
+  --chapter-bottom: clamp(52px, 7.5dvh, 84px);
   position: absolute;
   inset: 0;
   z-index: var(--z-text);
@@ -10,83 +12,202 @@
   will-change: transform, opacity;
 }
 
+/* Lapisan gradien atmosfer menempel ke tepi layar (bukan oval mengambang) hanya di adegan padat */
+.chapterB3::before,
+.chapterB4::before,
+.chapterB6::before,
+.chapterB7::before,
+.chapterB8::before,
+.chapterB9::before,
+.chapterB10::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.chapterB3::before {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--bg-now) 82%, var(--cp0-bg) 18%) 0%,
+    color-mix(in oklch, var(--bg-now) 42%, transparent) 28%,
+    transparent 46%
+  );
+}
+
+.chapterB4::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--bg-now) 76%, var(--cp0-bg) 24%) 0%,
+    color-mix(in oklch, var(--bg-now) 38%, transparent) 34%,
+    transparent 52%
+  );
+}
+
+.chapterB6::before {
+  background: linear-gradient(
+    0deg,
+    color-mix(in oklch, var(--bg-now) 90%, var(--cp0-bg) 10%) 0%,
+    color-mix(in oklch, var(--bg-now) 58%, transparent) 16%,
+    transparent 30%
+  );
+}
+
+.chapterB7::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--bg-now) 84%, var(--cp0-bg) 16%) 0%,
+    color-mix(in oklch, var(--bg-now) 56%, var(--cp0-bg) 44%) 32%,
+    color-mix(in oklch, var(--bg-now) 24%, transparent) 46%,
+    transparent 56%
+  );
+}
+
+.chapterB8::before {
+  background: linear-gradient(
+    0deg,
+    color-mix(in oklch, var(--bg-now) 94%, var(--cp0-bg) 6%) 0%,
+    color-mix(in oklch, var(--bg-now) 78%, var(--cp0-bg) 22%) 22%,
+    transparent 46%
+  );
+}
+
+.chapterB9::before {
+  background: linear-gradient(
+    0deg,
+    color-mix(in oklch, var(--bg-now) 92%, var(--cp0-bg) 8%) 0%,
+    color-mix(in oklch, var(--bg-now) 70%, var(--cp0-bg) 30%) 22%,
+    transparent 44%
+  );
+}
+
+.chapterB10::before {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--c10-bg) 72%, transparent) 0%,
+    transparent 24%,
+    transparent 74%,
+    color-mix(in oklch, var(--c10-bg) 82%, transparent) 100%
+  );
+}
+
 .zonePrimary,
 .zoneSecondary {
   position: absolute;
-  max-width: min(28ch, 34vw);
+  z-index: 1;
+  max-width: min(30ch, 32vw);
   pointer-events: none;
 }
 
-/* Zona utama: kiri atas, menjauh dari penanda bab kiri tengah dan objek 3D pusat */
+/* Default zona utama: kiri atas, memberi ruang penuh bagi penanda bab kiri dan objek 3D */
 .zonePrimary {
-  top: clamp(76px, 11dvh, 112px);
+  top: var(--chapter-top);
   left: var(--chapter-left);
 }
 
-/* Zona pendamping: kanan bawah secara diagonal agar teks tidak menumpuk di satu tempat */
+/* Default zona pendamping: kanan bawah */
 .zoneSecondary {
-  bottom: clamp(44px, 7.5dvh, 88px);
+  bottom: var(--chapter-bottom);
   right: var(--chapter-right);
 }
 
-/* Scrim radial lembut lokal per zona (tanpa kotak kaku & tanpa menutup panggung tengah) */
-.chapter:not(.chapterB10) .zonePrimary::before,
-.chapter:not(.chapterB10) .zoneSecondary::before {
-  content: "";
-  position: absolute;
-  inset: -28px -40px;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(4, 11, 24, 0.68) 0%,
-    rgba(4, 11, 24, 0.34) 55%,
-    rgba(4, 11, 24, 0) 78%
-  );
-  pointer-events: none;
-}
-
-/* Bab 3: arah diagonal dibalik (judul kanan atas, narasi arus sungai di kiri bawah) */
-.chapterB3 .zonePrimary {
-  left: auto;
-  right: var(--chapter-right);
-}
-
-.chapterB3 .zoneSecondary {
+/* Bab 1: botol berdiri di kanan; satukan alur baca di ruang negatif kiri */
+.chapterB1 .zoneSecondary {
   right: auto;
   left: var(--chapter-left);
 }
 
-/* Bab 6 & 8: perkuat kontras lembut di sudut tanpa menyentuh objek panggung tengah */
-.chapterB6 .zonePrimary::before,
-.chapterB6 .zoneSecondary::before,
-.chapterB8 .zonePrimary::before {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(6, 13, 24, 0.84) 0%,
-    rgba(6, 13, 24, 0.52) 56%,
-    rgba(6, 13, 24, 0) 80%
-  );
+/* Bab 3: sungai & kota memenuhi tengah-bawah; tempatkan judul kiri atas & narasi+fakta kanan atas di langit */
+.chapterB3 .zonePrimary {
+  top: var(--chapter-top);
+  left: var(--chapter-left);
+  max-width: min(22ch, 24vw);
 }
 
-/* Bab 7: FlashWindow menempati kanan atas; judul di kiri atas, TimeRing + surat di kanan bawah */
+.chapterB3 .zoneSecondary {
+  top: var(--chapter-top);
+  bottom: auto;
+  right: var(--chapter-right);
+  max-width: min(32ch, 32vw);
+}
+
+/* Bab 4: cakrawala & karang di separuh bawah, matahari/dermaga di kanan atas; satukan narasi di langit kiri atas */
+.chapterB4 .zonePrimary {
+  top: var(--chapter-top);
+  left: var(--chapter-left);
+  max-width: min(28ch, 30vw);
+}
+
+.chapterB4 .zoneSecondary {
+  top: clamp(276px, 32dvh, 316px);
+  bottom: auto;
+  right: auto;
+  left: var(--chapter-left);
+  max-width: min(30ch, 30vw);
+}
+
+/* Bab 5: botol berada tepat di tengah layar; jaga lebar kolom kiri agar tidak menyentuh botol */
+.chapterB5 .zonePrimary {
+  max-width: min(24ch, 23vw);
+}
+
+.chapterB5 .zoneSecondary {
+  max-width: min(26ch, 24vw);
+}
+
+/* Bab 6: piring makan naik di kanan; satukan judul meleleh + subteks di ruang gelap kiri */
+.chapterB6 .zonePrimary {
+  max-width: min(28ch, 30vw);
+}
+
+.chapterB6 .zoneSecondary {
+  right: auto;
+  left: var(--chapter-left);
+  max-width: min(28ch, 30vw);
+}
+
+/* Bab 7: wadah pilah digeser ke kanan & FlashWindow di kanan atas; seluruh narasi & surat di kolom kiri */
+.chapterB7 .zonePrimary {
+  max-width: min(26ch, 26vw);
+}
+
 .chapterB7 .zoneSecondary {
-  max-width: min(36ch, 40vw);
+  right: auto;
+  left: var(--chapter-left);
+  bottom: var(--chapter-bottom);
+  max-width: min(38ch, 34vw);
 }
 
-/* Bab 9: StationLabels memakai paruh atas panggung; sebarkan judul kiri bawah & surat kanan bawah */
+/* Bab 8: sabuk konveyor memenuhi tengah-atas; letakkan judul+sub kiri bawah & surat kanan bawah */
+.chapterB8 .zonePrimary {
+  top: auto;
+  bottom: var(--chapter-bottom);
+  left: var(--chapter-left);
+  max-width: min(30ch, 32vw);
+}
+
+.chapterB8 .zoneSecondary {
+  bottom: var(--chapter-bottom);
+  right: var(--chapter-right);
+  max-width: min(32ch, 32vw);
+}
+
+/* Bab 9: 4 mesin dan StationLabels memakai paruh atas-tengah; judul kiri bawah & surat kanan bawah */
 .chapterB9 .zonePrimary {
   top: auto;
-  bottom: clamp(52px, 8dvh, 92px);
+  bottom: var(--chapter-bottom);
   left: var(--chapter-left);
+  max-width: min(26ch, 28vw);
 }
 
 .chapterB9 .zoneSecondary {
-  bottom: clamp(52px, 8dvh, 92px);
+  bottom: var(--chapter-bottom);
   right: var(--chapter-right);
+  max-width: min(34ch, 34vw);
 }
 
-/* Bab 10: Latar sage terang (#D9E6D6), setiap langkah disebar ke sudut yang berbeda */
+/* Bab 10: latar sage terang (#D9E6D6), tinta gelap (#11261B) */
 .chapterB10 {
   color: var(--c10-ink);
 }
@@ -99,146 +220,241 @@
   display: flex;
   align-items: center;
   gap: var(--s-4);
-  max-width: min(38ch, 42vw);
+  max-width: min(38ch, 36vw);
 }
 
 .row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--s-4);
 }
 
 .line {
-  margin: var(--s-2) 0 0;
+  margin: var(--s-3) 0 0;
   color: var(--ink-now);
-  font-size: clamp(1.0625rem, 1.3vw, 1.25rem);
+  font-size: var(--t-body-lg);
   line-height: 1.48;
   letter-spacing: -0.005em;
-  max-width: 28ch;
+  max-width: 30ch;
 }
 
 .sub {
   margin: 0;
-  color: color-mix(in oklch, var(--ink-now) 90%, transparent);
-  font-size: clamp(0.96875rem, 1.15vw, 1.125rem);
-  line-height: 1.5;
-  max-width: 28ch;
+  color: color-mix(in oklch, var(--ink-now) 92%, transparent);
+  font-size: var(--t-body);
+  line-height: 1.54;
+  max-width: 30ch;
 }
 
 .fact {
   margin: var(--s-3) 0 0;
   padding-top: var(--s-2);
-  border-top: 1px solid color-mix(in oklch, var(--ink-now) 22%, transparent);
-  color: color-mix(in oklch, var(--ink-now) 84%, transparent);
-  max-width: 28ch;
+  border-top: var(--line-thin) solid color-mix(in oklch, var(--ink-now) 24%, transparent);
+  color: color-mix(in oklch, var(--ink-now) 88%, transparent);
+  font-size: var(--t-ui-sm);
+  line-height: 1.48;
+  max-width: 32ch;
+}
+
+.source {
+  font-family: var(--font-mono);
+  color: color-mix(in oklch, var(--accent-now) 88%, var(--ink-now) 12%);
+  white-space: nowrap;
 }
 
 .bins {
-  margin: var(--s-2) 0 0;
+  margin: var(--s-3) 0 0;
   font-family: var(--font-mono);
   font-size: var(--t-ui-sm);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent-now);
+  color: color-mix(in oklch, var(--ink-now) 58%, var(--accent-now) 42%);
 }
 
 .b10Stage {
   position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
 }
 
 .b10Step {
   position: absolute;
-  max-width: min(30ch, 34vw);
+  max-width: min(32ch, 34vw);
   opacity: 0;
   visibility: hidden;
   will-change: transform, opacity;
 }
 
-.b10Step::before {
-  content: "";
-  position: absolute;
-  inset: -24px -36px;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(217, 230, 214, 0.78) 0%,
-    rgba(217, 230, 214, 0.36) 56%,
-    rgba(217, 230, 214, 0) 80%
-  );
-  pointer-events: none;
-}
-
 .b10StepA {
-  top: clamp(78px, 11dvh, 112px);
+  top: var(--chapter-top);
   left: var(--chapter-left);
 }
 
 .b10StepB {
-  bottom: clamp(52px, 8.5dvh, 92px);
+  bottom: var(--chapter-bottom);
   right: var(--chapter-right);
 }
 
 .b10StepD {
-  bottom: clamp(64px, 10dvh, 104px);
+  bottom: clamp(64px, 9.5dvh, 100px);
   left: var(--chapter-left);
 }
 
+/* Tablet / Portrait sedang (<= 1024px): penanda bab menyusut jadi titik kiri */
 @media (max-width: 1024px) {
   .chapter {
-    --chapter-left: calc(var(--gutter-page) + 32px);
+    --chapter-left: calc(var(--gutter-page) + var(--s-6));
     --chapter-right: var(--gutter-page);
+    --chapter-top: 112px;
+    --chapter-bottom: clamp(44px, 5dvh, 72px);
   }
 
   .zonePrimary,
   .zoneSecondary,
-  .b10Step {
-    max-width: min(28ch, 42vw);
+  .b10Step,
+  .chapterB3 .zonePrimary,
+  .chapterB3 .zoneSecondary,
+  .chapterB4 .zonePrimary,
+  .chapterB4 .zoneSecondary,
+  .chapterB5 .zonePrimary,
+  .chapterB5 .zoneSecondary,
+  .chapterB6 .zonePrimary,
+  .chapterB6 .zoneSecondary,
+  .chapterB7 .zonePrimary,
+  .chapterB8 .zonePrimary,
+  .chapterB8 .zoneSecondary,
+  .chapterB9 .zonePrimary,
+  .chapterB9 .zoneSecondary {
+    max-width: min(30ch, 42vw);
   }
 
   .secondaryRow,
   .chapterB7 .zoneSecondary {
-    max-width: min(34ch, 48vw);
+    max-width: min(38ch, 50vw);
+  }
+
+  /* Bab 5 pada potret 800px: botol besar mengisi tengah-atas; taruh judul+narasi di laut gelap kiri bawah */
+  .chapterB5 .zonePrimary {
+    top: auto;
+    bottom: var(--chapter-bottom);
+    left: var(--chapter-left);
+    max-width: min(26ch, 42vw);
+  }
+
+  /* Pada layar potret, kembalikan zona pendamping B3 & B4 ke bawah agar tidak sempit di atas */
+  .chapterB3 .zoneSecondary,
+  .chapterB4 .zoneSecondary {
+    top: auto;
+    bottom: var(--chapter-bottom);
+    left: var(--chapter-left);
+    right: auto;
+  }
+
+  .chapterB3::before,
+  .chapterB4::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--bg-now) 80%, var(--cp0-bg) 20%) 0%,
+      transparent 28%,
+      transparent 66%,
+      color-mix(in oklch, var(--bg-now) 88%, var(--cp0-bg) 12%) 100%
+    );
   }
 }
 
+/* Ponsel (<= 768px): tumpuk bersih atas & bawah agar ruang tengah terbuka untuk objek 3D */
 @media (max-width: 768px) {
   .chapter {
-    --chapter-left: calc(var(--s-5) + 18px);
+    --chapter-left: calc(var(--s-5) + var(--s-5));
     --chapter-right: var(--s-5);
+    --chapter-top: 96px;
+    --chapter-bottom: var(--s-6);
   }
 
-  .zonePrimary {
-    top: 90px;
+  .zonePrimary,
+  .chapterB1 .zonePrimary,
+  .chapterB3 .zonePrimary,
+  .chapterB4 .zonePrimary,
+  .chapterB5 .zonePrimary,
+  .chapterB6 .zonePrimary,
+  .chapterB7 .zonePrimary,
+  .chapterB8 .zonePrimary {
+    top: var(--chapter-top);
+    bottom: auto;
     left: var(--chapter-left);
     right: var(--chapter-right);
-    max-width: 30ch;
+    max-width: 32ch;
   }
 
-  .zoneSecondary {
-    bottom: clamp(32px, 5dvh, 52px);
+  .zoneSecondary,
+  .chapterB1 .zoneSecondary,
+  .chapterB2 .zoneSecondary,
+  .chapterB3 .zoneSecondary,
+  .chapterB4 .zoneSecondary,
+  .chapterB5 .zoneSecondary,
+  .chapterB6 .zoneSecondary,
+  .chapterB7 .zoneSecondary,
+  .chapterB8 .zoneSecondary,
+  .chapterB9 .zoneSecondary {
+    top: auto;
+    bottom: var(--chapter-bottom);
     left: var(--chapter-left);
     right: var(--chapter-right);
-    max-width: 30ch;
+    max-width: 32ch;
   }
 
-  .chapterB3 .zonePrimary {
-    left: var(--chapter-left);
-    right: var(--chapter-right);
+  .chapter:not(.chapterB10)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--bg-now) 92%, var(--cp0-bg) 8%) 0%,
+      color-mix(in oklch, var(--bg-now) 76%, var(--cp0-bg) 24%) 20%,
+      transparent 34%,
+      transparent 72%,
+      color-mix(in oklch, var(--bg-now) 84%, var(--cp0-bg) 16%) 86%,
+      color-mix(in oklch, var(--bg-now) 94%, var(--cp0-bg) 6%) 100%
+    );
   }
 
-  /* Di layar HP Bab 7, FlashWindow menempati kanan atas: turunkan judul ke atas area surat agar bersih */
+  /* Di layar HP Bab 7, judul berada di langit atas dan FlashWindow turun ke tengah-kanan */
   .chapterB7 .zonePrimary {
-    top: calc(88px + 42vw);
+    top: var(--chapter-top);
   }
 
-  /* Di layar HP Bab 9, StationLabels di atas; taruh judul tepat di atas surat bawah tanpa menumpuk */
+  /* Di layar HP Bab 8, beri gradien tipis atas & bawah agar judul atas dan surat bawah kontras penuh */
+  .chapterB8::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--bg-now) 94%, var(--cp0-bg) 6%) 0%,
+      color-mix(in oklch, var(--bg-now) 82%, var(--cp0-bg) 18%) 22%,
+      transparent 38%,
+      transparent 68%,
+      color-mix(in oklch, var(--bg-now) 94%, var(--cp0-bg) 6%) 100%
+    );
+  }
+
+  /* Di layar HP Bab 9, StationLabels di paruh atas; susun judul tepat di atas surat bawah */
   .chapterB9 .zonePrimary {
     top: auto;
-    bottom: clamp(168px, 24dvh, 210px);
+    bottom: clamp(188px, 26dvh, 232px);
+    left: var(--chapter-left);
+    right: var(--chapter-right);
+    max-width: 32ch;
+  }
+
+  .chapterB9::before {
+    background: linear-gradient(
+      0deg,
+      color-mix(in oklch, var(--bg-now) 94%, var(--cp0-bg) 6%) 0%,
+      color-mix(in oklch, var(--bg-now) 78%, var(--cp0-bg) 22%) 28%,
+      transparent 48%
+    );
   }
 
   .secondaryRow {
@@ -254,34 +470,36 @@
   }
 
   .line {
-    font-size: 1rem;
+    font-size: var(--t-body);
     line-height: 1.44;
-    max-width: 30ch;
+    max-width: 32ch;
   }
 
   .sub {
-    font-size: 0.9375rem;
+    font-size: var(--t-body);
     line-height: 1.46;
-    max-width: 30ch;
+    max-width: 32ch;
   }
 
   .b10Step {
-    max-width: 28ch;
+    max-width: 30ch;
   }
 
   .b10StepA {
-    top: 90px;
+    top: var(--chapter-top);
     left: var(--chapter-left);
+    right: var(--chapter-right);
   }
 
   .b10StepB {
-    bottom: 44px;
+    bottom: var(--s-7);
     left: var(--chapter-left);
     right: var(--chapter-right);
   }
 
   .b10StepD {
-    bottom: 48px;
+    bottom: var(--s-8);
     left: var(--chapter-left);
+    right: var(--chapter-right);
   }
 }

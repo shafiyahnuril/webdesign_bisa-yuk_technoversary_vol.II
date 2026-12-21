@@ -93,7 +93,7 @@ export function SplitHeadline({
 
     const updateFilter = (shown: number) => {
       const cues = computeCues(shown);
-      const scale = activeMelt ? cues.melt * 14 : cues.shimmer * 1.5;
+      const scale = activeMelt ? cues.melt * 9 : cues.shimmer * 1.5;
       disp.setAttribute("scale", scale.toFixed(2));
     };
 
