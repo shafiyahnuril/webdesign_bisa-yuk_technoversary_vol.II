@@ -38,6 +38,51 @@ describe("O-PRODUCTS (7 produk daur ulang + Tote reusable)", () => {
     installCanvas2dMock();
   });
 
+  it("memakai relief kain, label polos dan ritsleting prosedural tanpa relief mahal di LOW", () => {
+    const products = new Products(new THREE.Scene());
+    const tote = products.getProduct("tote").group;
+    const body = tote.children[0] as THREE.Mesh;
+    const canvas = body.material as THREE.MeshStandardMaterial;
+    expect(canvas.bumpMap).toBeInstanceOf(THREE.DataTexture);
+    expect(tote.getObjectByName("Blank woven tag")).toBeDefined();
+    expect(
+      products.getProduct("backpack").group.getObjectByName("Zipper tape and teeth"),
+    ).toBeDefined();
+    expect(
+      products.getProduct("fleece").group.getObjectByName("Zipper tape and teeth"),
+    ).toBeDefined();
+
+    products.setQuality("low");
+    const lowBody = products.getProduct("tote").group.children[0] as THREE.Mesh;
+    expect((lowBody.material as THREE.MeshStandardMaterial).bumpMap).toBeNull();
+    products.dispose();
+  });
+
+  it("menempatkan saku tote dan ransel di atas kontur kain pada kedua tier", () => {
+    const products = new Products(new THREE.Scene());
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
+    for (const tier of ["high", "low"] as const) {
+      products.setQuality(tier);
+      for (const [id, pocketName] of [
+        ["tote", "Tote patch pocket"],
+        ["backpack", "Backpack zip pocket"],
+      ] as const) {
+        const group = products.getProduct(id).group;
+        const body = group.children[0] as THREE.Mesh;
+        const front = new THREE.Mesh(body.geometry, body.material);
+        const pocket = group.getObjectByName(pocketName) as THREE.Mesh;
+        const position = pocket.geometry.getAttribute("position");
+        for (let vertex = 0; vertex < position.count; vertex++) {
+          ray.ray.origin.set(position.getX(vertex), position.getY(vertex), 5);
+          const [hit] = ray.intersectObject(front, false);
+          expect(hit).toBeDefined();
+          expect(position.getZ(vertex) - hit!.point.z).toBeGreaterThan(0.028);
+        }
+      }
+    }
+    products.dispose();
+  });
+
   it("mengekspor createToteProduct dengan dimensi 2.6x2.8x0.7 dan warna #2A7F78", () => {
     const tote = createToteProduct();
     expect(tote.id).toBe("tote");
