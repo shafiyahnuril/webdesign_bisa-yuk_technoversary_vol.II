@@ -6,6 +6,9 @@ import { clamp01, degToRad, easeInOutQuad, lerp, smoothstep } from "../util/math
 
 const C1_ACCENT = new THREE.Color(PALETTE.c1.accent);
 const C2_ACCENT = new THREE.Color(PALETTE.c2.accent);
+const C1_BACKDROP = new THREE.Color(PALETTE.c1.bg);
+const C2_BACKDROP = new THREE.Color(PALETTE.c2.bg);
+const BACKDROP = new THREE.Color();
 const KEY_COLOR = new THREE.Color("#EAF4FF");
 const FILL_SKY = new THREE.Color("#8FB0CC");
 const FILL_GROUND = new THREE.Color("#0A1226");
@@ -45,6 +48,7 @@ export function createB1Scene(): Scene {
       flash?.setActive?.(false);
 
       bottle.reset();
+      bottle.setBackdropTint(C1_BACKDROP);
       bottle.setIdle(0, false);
 
       contactShadow.reset();
@@ -125,6 +129,7 @@ export function createB1Scene(): Scene {
       bottle.setIdle(idleTime, idleEnabled, t < 0.06 ? 1 : 0.35);
 
       const cueMix = smoothstep(0.7, 1.0, t);
+      bottle.setBackdropTint(BACKDROP.lerpColors(C1_BACKDROP, C2_BACKDROP, cueMix));
       const turbid = lerp(CUES.c1.turbid, CUES.c2.turbid, cueMix);
       bottle.setParams({
         turbid,
@@ -152,6 +157,7 @@ export function createB1Scene(): Scene {
     exit() {
       if (!ctx) return;
       ctx.shared.bottle.setIdle(0, false);
+      ctx.shared.bottle.setBackdropTint(null);
     },
 
     dispose() {

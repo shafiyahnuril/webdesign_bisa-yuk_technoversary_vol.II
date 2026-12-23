@@ -1,14 +1,17 @@
 import * as THREE from "three";
-import { makeConveyorBelt } from "../textures/canvas-assets";
+import { makeRubberTread } from "../textures/conveyor-rubber";
+import { makeMachineWear } from "../textures/machine-wear";
 import {
   makeBrushedMetalSet,
   makePolymerSurfaceSet,
-  makeWoodGrainSet,
+  makePowderCoatSet,
   type PbrTextureSet,
 } from "../textures/pbr-maps";
+import { mountGlb } from "../util/glb";
 import { clamp01, lerp } from "../util/math";
 import { createRng } from "../util/rng";
-import { BOTTLE_PROFILE } from "./bottle";
+import { buildConveyorBelt, buildConveyorFrame, buildWashTunnel } from "./realism-conveyor";
+import { box, mergeParts, tint } from "./realism-geometry";
 
 export const CONVEYOR_SPECS = {
   beltLength: 18,
@@ -34,7 +37,21 @@ export interface PusherRig {
 }
 
 function buildMiniBottleGeometry(radialSegments = 10): THREE.BufferGeometry {
-  const pts = BOTTLE_PROFILE.map(([r, y]) => new THREE.Vector2(r * 0.72, y * 0.72));
+  const profile = [
+    [0, 0],
+    [0.25, 0.02],
+    [0.322, 0.12],
+    [0.328, 0.31],
+    [0.318, 0.38],
+    [0.328, 0.44],
+    [0.326, 1.24],
+    [0.27, 1.49],
+    [0.132, 1.74],
+    [0.133, 1.81],
+    [0.149, 1.89],
+    [0, 1.9],
+  ];
+  const pts = profile.map(([radius, height]) => new THREE.Vector2(radius! * 0.72, height! * 0.72));
   const geom = new THREE.LatheGeometry(pts, radialSegments);
   geom.computeVertexNormals();
   return geom;
@@ -77,6 +94,8 @@ export class Conveyor {
   readonly ghostBottles: readonly THREE.Mesh[];
 
   private readonly beltTexture: THREE.Texture;
+  private readonly paintWear: THREE.DataTexture;
+  private readonly rollerInstances: THREE.InstancedMesh;
   private readonly cansMesh: THREE.InstancedMesh;
   private readonly paperMesh: THREE.InstancedMesh;
   private readonly boxMesh: THREE.InstancedMesh;
@@ -88,6 +107,7 @@ export class Conveyor {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly textureSets: PbrTextureSet[] = [];
+  private readonly hopperModel: ReturnType<typeof mountGlb>;
 
   private readonly dummy = new THREE.Object3D();
   private compactMode = false;
@@ -96,10 +116,12 @@ export class Conveyor {
     this.group.name = "O-CONVEYOR";
     this.compactMode = compact;
 
-    const metalSet = makeBrushedMetalSet(256, 2, 1);
-    const polymerSet = makePolymerSurfaceSet(256, 4, 1);
-    const kraftSet = makeWoodGrainSet(256, 1, 1);
-    this.textureSets.push(metalSet, polymerSet, kraftSet);
+    const textureSize = compact ? 64 : 128;
+    const metalSet = makeBrushedMetalSet(textureSize, 2, 1);
+    const polymerSet = makePolymerSurfaceSet(textureSize, 4, 1);
+    const paintSet = makePowderCoatSet(textureSize);
+    this.paintWear = makeMachineWear(textureSize);
+    this.textureSets.push(metalSet, polymerSet, paintSet);
 
     // 1. Dinding belakang industrial + 4 jendela pucat + lantai gelap penyangga
     const wallGeom = buildBackWallGeometry();
@@ -119,7 +141,10 @@ export class Conveyor {
     this.geometries.push(wallGeom, floorGeom);
     this.materials.push(wallMat, floorMat);
 
-    const winGeom = new THREE.PlaneGeometry(3.8, 4.4);
+    const windowXs = [-9, -3, 3, 9];
+    const winGeom = mergeParts(
+      windowXs.map((x) => new THREE.PlaneGeometry(3.8, 4.4).translate(x, 3.8, -4.45)),
+    );
     const winMat = new THREE.MeshBasicMaterial({
       color: "#B9F3C9",
       transparent: true,
@@ -128,29 +153,39 @@ export class Conveyor {
     });
     this.geometries.push(winGeom);
     this.materials.push(winMat);
-    const windowXs = [-9, -3, 3, 9];
-    for (const wx of windowXs) {
-      const win = new THREE.Mesh(winGeom, winMat);
-      win.position.set(wx, 3.8, -4.45);
-      this.group.add(win);
+    const mullions: THREE.BufferGeometry[] = [];
+    for (const x of windowXs) {
+      for (const offset of [-1.9, 0, 1.9])
+        mullions.push(box(0.075, 4.48, 0.082, x + offset, 3.8, -4.38));
+      for (const offset of [-2.2, 0, 2.2])
+        mullions.push(box(3.87, 0.074, 0.082, x, 3.8 + offset, -4.38));
     }
-    this.group.add(wallMesh, floorMesh);
+    const mullionGeom = mergeParts(mullions);
+    const mullionMat = new THREE.MeshStandardMaterial({ color: "#344a50", roughness: 0.66 });
+    this.geometries.push(mullionGeom);
+    this.materials.push(mullionMat);
+    this.group.add(
+      new THREE.Mesh(winGeom, winMat),
+      new THREE.Mesh(mullionGeom, mullionMat),
+      wallMesh,
+      floorMesh,
+    );
 
     // 2. Sabuk karet gelap 18 x 0.4 x 2.4 di y = 0.6 dengan T-BELT + relief polimer
-    this.beltTexture = makeConveyorBelt();
+    this.beltTexture = makeRubberTread(textureSize);
     this.beltTexture.repeat.set(6, 1);
-    const beltGeom = new THREE.BoxGeometry(
+    const beltGeom = buildConveyorBelt(
       CONVEYOR_SPECS.beltLength,
-      CONVEYOR_SPECS.beltThickness,
+      CONVEYOR_SPECS.rollerRadius,
       CONVEYOR_SPECS.beltDepth,
+      compact,
     );
     const beltMat = new THREE.MeshStandardMaterial({
-      color: "#7EA6A2",
+      color: "#566d70",
       map: this.beltTexture,
-      normalMap: polymerSet.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: polymerSet.roughnessMap ?? null,
-      roughness: 0.72,
+      bumpMap: this.beltTexture,
+      bumpScale: 0.05,
+      roughness: 0.86,
       metalness: 0.06,
     });
     this.beltMesh = new THREE.Mesh(beltGeom, beltMat);
@@ -161,46 +196,46 @@ export class Conveyor {
 
     // Rangka baja industrial samping & kaki penopang agar tidak melayang
     const frameMat = new THREE.MeshStandardMaterial({
-      color: "#2E4047",
-      map: metalSet.map ?? null,
-      normalMap: metalSet.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: metalSet.roughnessMap ?? null,
-      roughness: 0.36,
-      metalness: 0.78,
+      color: "#5b818d",
+      map: this.paintWear,
+      normalMap: paintSet.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap: paintSet.roughnessMap ?? null,
+      roughness: 0.62,
+      metalness: 0.42,
       envMapIntensity: 1.1,
     });
-    const railGeom = new THREE.BoxGeometry(CONVEYOR_SPECS.beltLength + 0.3, 0.24, 0.14);
-    const legGeom = new THREE.BoxGeometry(0.24, 1.05, 0.24);
-    this.geometries.push(railGeom, legGeom);
-    this.materials.push(frameMat);
-
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(railGeom, frameMat);
-      rail.position.set(0, 0.56, side * (CONVEYOR_SPECS.beltDepth * 0.5 + 0.08));
-      this.group.add(rail);
-      for (const lx of [-7.5, -2.5, 2.5, 7.5]) {
-        const leg = new THREE.Mesh(legGeom, frameMat);
-        leg.position.set(lx, 0.0, side * (CONVEYOR_SPECS.beltDepth * 0.5 + 0.08));
-        this.group.add(leg);
-      }
-    }
+    const frameGeom = buildConveyorFrame(CONVEYOR_SPECS.beltLength, compact);
+    const paintedFrame = frameMat.clone();
+    paintedFrame.vertexColors = true;
+    this.geometries.push(frameGeom);
+    this.materials.push(frameMat, paintedFrame);
+    this.group.add(new THREE.Mesh(frameGeom, paintedFrame));
 
     // 3. 14 rol silinder baja sikat r=0.2
-    const rollerGeom = new THREE.CylinderGeometry(
-      CONVEYOR_SPECS.rollerRadius,
-      CONVEYOR_SPECS.rollerRadius,
-      2.5,
-      10,
+    const rollerGeom = new THREE.LatheGeometry(
+      [
+        [0, -1.35],
+        [0.055, -1.35],
+        [0.055, -1.215],
+        [0.16, -1.215],
+        [0.19, -1.18],
+        [0.19, 1.18],
+        [0.16, 1.215],
+        [0.055, 1.215],
+        [0.055, 1.35],
+        [0, 1.35],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      compact ? 8 : 12,
     );
     rollerGeom.rotateX(Math.PI * 0.5);
     const rollerMat = new THREE.MeshStandardMaterial({
       color: "#8D9CA8",
       map: metalSet.map ?? null,
       normalMap: metalSet.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.17, 0.17),
       roughnessMap: metalSet.roughnessMap ?? null,
-      roughness: 0.26,
+      roughness: 0.42,
       metalness: 0.88,
       envMapIntensity: 1.25,
     });
@@ -208,19 +243,42 @@ export class Conveyor {
     this.materials.push(rollerMat);
 
     const builtRollers: THREE.Mesh[] = [];
+    this.rollerInstances = new THREE.InstancedMesh(
+      rollerGeom,
+      rollerMat,
+      CONVEYOR_SPECS.rollerCount,
+    );
+    this.rollerInstances.name = "O-CONVEYOR-ROLLERS";
+    this.rollerInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < CONVEYOR_SPECS.rollerCount; i++) {
-      const rx = lerp(-8.4, 8.4, i / (CONVEYOR_SPECS.rollerCount - 1));
+      const rx = lerp(-8.8, 8.8, i / (CONVEYOR_SPECS.rollerCount - 1));
       const rMesh = new THREE.Mesh(rollerGeom, rollerMat);
-      rMesh.position.set(rx, 0.34, 0);
+      rMesh.name = `roller-${i + 1}`;
+      rMesh.visible = false;
+      rMesh.position.set(rx, 0.41, 0);
       builtRollers.push(rMesh);
       this.group.add(rMesh);
     }
     this.rollers = builtRollers;
+    this.group.add(this.rollerInstances);
 
     // 4. 3 pemilah pneumatik (silinder + piston aksen mint + corong gelap)
-    const pipeGeom = new THREE.CylinderGeometry(0.15, 0.15, 1.5, 8);
-    const pistonGeom = new THREE.BoxGeometry(0.45, 0.38, 1.2);
-    const chuteGeom = new THREE.CylinderGeometry(0.75, 0.45, 1.0, 8, 1, true);
+    const pipeGeom = mergeParts([
+      new THREE.CylinderGeometry(0.19, 0.19, 0.68, 10)
+        .rotateX(Math.PI / 2)
+        .translate(0, 1.02, -1.35),
+      new THREE.CylinderGeometry(0.23, 0.23, 0.09, 10)
+        .rotateX(Math.PI / 2)
+        .translate(0, 1.02, -1.02),
+      box(0.52, 0.7, 0.12, 0, 0.83, -1.73),
+      box(0.5, 0.17, 0.34, 0, 0.55, -1.52),
+    ]);
+    const pistonGeom = mergeParts([
+      new THREE.CylinderGeometry(0.072, 0.072, 1.23, 8).rotateX(Math.PI / 2).translate(0, 0, -0.5),
+      box(0.49, 0.32, 0.1, 0, 0, 0.12),
+      box(0.38, 0.19, 0.08, 0, 0, 0.18),
+    ]);
+    const chuteGeom = new THREE.CylinderGeometry(0.62, 0.36, 0.95, 4, 1, true).rotateY(Math.PI / 4);
     const pusherMat = new THREE.MeshStandardMaterial({
       color: "#8CCEB8",
       normalMap: metalSet.normalMap ?? null,
@@ -231,6 +289,7 @@ export class Conveyor {
     const chuteMat = new THREE.MeshStandardMaterial({
       color: "#1B3338",
       normalMap: metalSet.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.12, 0.12),
       roughness: 0.55,
       metalness: 0.65,
       side: THREE.DoubleSide,
@@ -244,7 +303,6 @@ export class Conveyor {
       const pGroup = new THREE.Group();
       pGroup.position.set(px, 0, 0);
       const pipe = new THREE.Mesh(pipeGeom, frameMat);
-      pipe.position.set(0, 1.55, -1.25);
       const piston = new THREE.Mesh(pistonGeom, pusherMat);
       piston.position.set(0, 1.02, -0.9);
       const chute = new THREE.Mesh(chuteGeom, chuteMat);
@@ -256,27 +314,23 @@ export class Conveyor {
     this.pushers = builtPushers;
 
     // 5. Lorong cuci kaca basah + bingkai baja
-    const tunnelGeom = new THREE.BoxGeometry(4, 3, 2.8);
+    const [archGeom, tunnelGeom] = buildWashTunnel();
     const tunnelMat = new THREE.MeshStandardMaterial({
       color: "#60C6BF",
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.17,
       roughness: 0.1,
       metalness: 0.12,
       envMapIntensity: 1.35,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     });
     const tunnelMesh = new THREE.Mesh(tunnelGeom, tunnelMat);
-    tunnelMesh.position.set(3.8, 2.1, 0);
-    const archGeom = new THREE.BoxGeometry(0.14, 3.06, 2.86);
-    const archEntry = new THREE.Mesh(archGeom, frameMat);
-    archEntry.position.set(1.85, 2.1, 0);
-    const archExit = new THREE.Mesh(archGeom, frameMat);
-    archExit.position.set(5.75, 2.1, 0);
+    const arch = new THREE.Mesh(archGeom, frameMat);
     this.geometries.push(tunnelGeom, archGeom);
     this.materials.push(tunnelMat);
-    this.group.add(tunnelMesh, archEntry, archExit);
+    this.group.add(tunnelMesh, arch);
 
     // Semprotan 160 partikel (80 saat HP/LOW)
     const rand = createRng(808);
@@ -307,7 +361,9 @@ export class Conveyor {
     this.group.add(this.sprayPoints);
 
     // 6. Hopper PET baja gelap di ujung kanan + corong masuk kiri
-    const hopperGeom = new THREE.CylinderGeometry(1.35, 0.7, 1.7, 10, 1, true);
+    const hopperGeom = new THREE.CylinderGeometry(1.35, 0.7, 1.7, 4, 1, true)
+      .rotateY(Math.PI / 4)
+      .scale(1.26, 1, 0.74);
     const hopperMat = new THREE.MeshStandardMaterial({
       color: "#223E42",
       normalMap: metalSet.normalMap ?? null,
@@ -316,20 +372,47 @@ export class Conveyor {
       metalness: 0.68,
       side: THREE.DoubleSide,
     });
+    const hopperAnchor = new THREE.Group();
+    hopperAnchor.position.set(8.6, 1.45, 0);
     const rightHopper = new THREE.Mesh(hopperGeom, hopperMat);
-    rightHopper.position.set(8.6, 1.45, 0);
+    hopperAnchor.add(rightHopper);
+    this.hopperModel = mountGlb(hopperAnchor, rightHopper, "conveyor-hopper.glb", !compact);
     const leftInlet = new THREE.Mesh(hopperGeom, hopperMat);
     leftInlet.scale.set(0.75, 0.8, 0.75);
     leftInlet.position.set(-8.6, 2.55, 0);
     this.geometries.push(hopperGeom);
     this.materials.push(hopperMat);
-    this.group.add(rightHopper, leftInlet);
+    const feet = mergeParts(
+      [-1, 1].flatMap((side) => [
+        box(0.13, 1.03, 0.12, 8.62 + side * 0.85, 0.34, 0.64),
+        box(0.52, 0.07, 0.24, 8.62 + side * 0.74, -0.16, 0.64),
+      ]),
+    );
+    this.geometries.push(feet);
+    this.group.add(hopperAnchor, leftInlet, new THREE.Mesh(feet, frameMat));
 
-    // 7. Sampah campuran InstancedMesh total 40 dengan kontras material (kaleng logam, kertas pucat matte, kardus kraft hangat, PET bening)
+    // 7. Sampah campuran: kaleng, kertas, kardus keabuan, dan PET bening.
     const canGeom = new THREE.CylinderGeometry(0.3, 0.3, 1.0, 10);
-    const paperGeom = new THREE.IcosahedronGeometry(0.45, 0);
-    const boxGeom = new THREE.BoxGeometry(1.2, 0.9, 0.9);
-    const petGeom = buildMiniBottleGeometry(10);
+    const paperGeom = new THREE.IcosahedronGeometry(0.45, compact ? 0 : 1);
+    const paperPosition = paperGeom.getAttribute("position");
+    for (let index = 0; index < paperPosition.count; index++) {
+      const px = paperPosition.getX(index);
+      const py = paperPosition.getY(index);
+      const pz = paperPosition.getZ(index);
+      const crumple = 0.93 + 0.22 * Math.sin(16 * px + 13 * pz) * Math.sin(12 * py - 9 * pz);
+      paperPosition.setXYZ(index, px * crumple, py * crumple * 0.89, pz * crumple);
+    }
+    paperGeom.computeVertexNormals();
+    const carton = box(1.2, 0.9, 0.9, 0, 0, 0);
+    tint(carton, "#a1a9ac");
+    const tape = mergeParts([
+      new THREE.PlaneGeometry(1.2, 0.14).rotateX(-Math.PI / 2).translate(0, 0.452, 0),
+      new THREE.PlaneGeometry(0.14, 0.39).rotateY(Math.PI / 2).translate(0.602, 0.255, 0),
+      new THREE.PlaneGeometry(0.14, 0.3).rotateY(-Math.PI / 2).translate(-0.602, 0.3, 0),
+    ]);
+    tint(tape, "#c1cbd0");
+    const boxGeom = mergeParts([carton, tape]);
+    const petGeom = buildMiniBottleGeometry(compact ? 6 : 8);
 
     const canMat = new THREE.MeshStandardMaterial({
       color: "#B4C2CF",
@@ -347,9 +430,10 @@ export class Conveyor {
       metalness: 0,
     });
     const boxMat = new THREE.MeshStandardMaterial({
-      color: "#A48460",
-      map: kraftSet.map ?? null,
-      normalMap: kraftSet.normalMap ?? null,
+      color: "#78908c",
+      normalMap: polymerSet.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.13, 0.13),
+      vertexColors: true,
       roughness: 0.84,
       metalness: 0,
     });
@@ -449,20 +533,25 @@ export class Conveyor {
     this.update(0);
   }
 
-  update(t: number): void {
+  update(t: number, motionTime = 0): void {
     const progress = clamp01(t);
 
     // 1. Gulir sabuk + putar rol
-    this.beltTexture.offset.x = -progress * 4.5;
-    for (const roller of this.rollers) {
-      roller.rotation.z = -progress * 26;
+    this.beltTexture.offset.x = -progress * 4.5 - motionTime * 0.11;
+    for (let index = 0; index < this.rollers.length; index++) {
+      const roller = this.rollers[index]!;
+      roller.rotation.z = -progress * 26 - motionTime * 1.7;
+      roller.updateMatrix();
+      this.rollerInstances.setMatrixAt(index, roller.matrix);
     }
+    this.rollerInstances.instanceMatrix.needsUpdate = true;
 
     // 2. Piston pemilah berosilasi seirama saat barang melintas
     for (let i = 0; i < this.pushers.length; i++) {
       const p = this.pushers[i]!;
       const wave = Math.max(0, Math.sin((progress * 3.5 + i * 0.37) * Math.PI * 2));
       p.piston.position.z = lerp(-0.9, 0.25, wave);
+      p.piston.position.y = 1.02 + wave * Math.sin(progress * 91 + motionTime * 21 + i) * 0.012;
     }
 
     // 3. Partikel semprotan dalam lorong cuci
@@ -522,10 +611,20 @@ export class Conveyor {
   }
 
   dispose(): void {
+    this.hopperModel.dispose();
     this.group.removeFromParent();
+    for (const mesh of [
+      this.rollerInstances,
+      this.cansMesh,
+      this.paperMesh,
+      this.boxMesh,
+      this.petMesh,
+    ])
+      mesh.dispose();
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     this.beltTexture.dispose();
+    this.paintWear.dispose();
     for (const s of this.textureSets) s.dispose();
   }
 }

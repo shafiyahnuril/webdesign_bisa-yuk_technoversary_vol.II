@@ -178,6 +178,16 @@ export function createWaterMaterial(
       uSunIntensity: { value: 0 },
       uFogColor: { value: new THREE.Color("#183558") },
       uFogDensity: { value: 0 },
+      uFoamPoints: {
+        value: [
+          new THREE.Vector4(0, 0, 0.2, 0),
+          new THREE.Vector4(0, 0, 0.2, 0),
+          new THREE.Vector4(0, 0, 0.2, 0),
+          new THREE.Vector4(0, 0, 0.2, 0),
+          new THREE.Vector4(0, 0, 0.2, 0),
+          new THREE.Vector4(0, 0, 0.2, 0),
+        ],
+      },
     },
   });
 

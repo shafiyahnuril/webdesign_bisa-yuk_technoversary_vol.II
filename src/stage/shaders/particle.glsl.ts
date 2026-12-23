@@ -12,6 +12,9 @@ uniform float uSizeScale;
 uniform float uFade;
 
 varying float vAlpha;
+varying vec4 vRand;
+varying float vAngle;
+varying float vGlint;
 
 const float TWO_PI = 6.28318530718;
 
@@ -52,13 +55,22 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
-  float flowShrink = mix(1.0, 0.22, smoothstep(0.35, 1.0, uFlow) * (1.0 - settleMix));
-  float perspectiveScale = clamp(7.0 / max(1.5, -mvPosition.z), 0.6, 2.0);
-  gl_PointSize = max(1.2, aSize * uSizeScale * flowShrink * perspectiveScale);
+  // Variasi ukuran organik (serbuk halus -> serpihan pipih -> serat mikro) + tumbukan kilau cahaya
+  float sizeSkew = mix(0.68, 1.65, aRand.z * aRand.z);
+  float flowShrink = mix(1.0, 0.24, smoothstep(0.35, 1.0, uFlow) * (1.0 - settleMix));
+  float perspectiveScale = clamp(7.2 / max(1.5, -mvPosition.z), 0.65, 2.35);
+  gl_PointSize = max(1.4, aSize * sizeSkew * uSizeScale * flowShrink * perspectiveScale);
+
+  // Rotasi lambat dan kilau polimer yang berkedip alami saat kepingan mikroplastik berputar
+  float spinSpeed = mix(-1.4, 1.4, aRand.y);
+  vAngle = aRand.x * TWO_PI + uTime * spinSpeed + uBreak * (aRand.z - 0.5) * 3.5;
+  float tumble = sin(uTime * (1.2 + aRand.w * 2.4) + aRand.x * TWO_PI + aRand.y * 5.0);
+  vGlint = pow(max(0.0, tumble), 5.0);
+  vRand = aRand;
 
   // Opasitas lembut: terlihat saat keluar dari botol atau saat menyatu kembali di punchline
   float breakVis = smoothstep(0.0, 0.08, max(uBreak, max(uFlow, uSettle)));
-  vAlpha = uFade * mix(0.25, 0.92, breakVis);
+  vAlpha = uFade * mix(0.28, 0.94, breakVis);
 }
 `;
 
@@ -67,13 +79,63 @@ precision mediump float;
 
 uniform vec3 uColor;
 varying float vAlpha;
+varying vec4 vRand;
+varying float vAngle;
+varying float vGlint;
 
 void main() {
-  vec2 centered = gl_PointCoord - vec2(0.5);
-  float dist = length(centered);
-  float mask = smoothstep(0.5, 0.14, dist);
-  float alpha = mask * vAlpha;
+  // Putar koordinat sprite agar setiap serpihan/serat punya orientasi unik yang berputar pelan
+  vec2 p = gl_PointCoord - vec2(0.5);
+  float ca = cos(vAngle);
+  float sa = sin(vAngle);
+  vec2 rp = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+
+  float kind = vRand.x;
+  float mask = 0.0;
+  float rimSheen = 0.0;
+
+  if (kind < 0.54) {
+    // 1. Kepingan PET pipih bertepi tidak beraturan (asymmetric angular flake)
+    vec2 stretched = vec2(rp.x * mix(0.85, 1.45, vRand.y), rp.y * mix(1.1, 1.9, vRand.z));
+    float ang = atan(stretched.y, stretched.x);
+    float jag =
+      0.34 +
+      0.085 * sin(ang * 3.0 + vRand.w * 6.28) +
+      0.055 * cos(ang * 5.0 - vRand.y * 6.28) +
+      0.03 * sin(ang * 7.0 + vRand.z * 6.28);
+    float d = length(stretched) - jag;
+    mask = 1.0 - smoothstep(-0.04, 0.05, d);
+    // Tepi kepingan plastik tipis menangkap pantulan lebih terang daripada bagian tengah bening
+    float edgeBand = smoothstep(-0.18, -0.02, d) * mask;
+    rimSheen = edgeBand * 0.55;
+    mask *= mix(0.58, 1.0, edgeBand);
+  } else if (kind < 0.78) {
+    // 2. Serat mikroplastik (micro-fiber) melengkung tipis
+    float bend = sin(rp.x * 5.5 + vRand.w * 6.28) * 0.09;
+    float dy = abs(rp.y - bend);
+    float dx = abs(rp.x);
+    float fiberHalfLen = mix(0.28, 0.45, vRand.y);
+    float thickness = mix(0.045, 0.085, vRand.z);
+    float across = 1.0 - smoothstep(thickness * 0.45, thickness, dy);
+    float along = 1.0 - smoothstep(fiberHalfLen * 0.72, fiberHalfLen, dx);
+    mask = across * along * 0.92;
+    rimSheen = (1.0 - smoothstep(0.0, thickness * 0.55, dy)) * along * 0.42;
+  } else {
+    // 3. Butiran serpihan keras bersudut (faceted micro-granule) dengan kilau tajam
+    vec2 q = abs(rp * vec2(1.0 + vRand.y * 0.65, 1.0 + vRand.z * 0.65));
+    float oct = max(q.x + q.y * 0.65, q.y + q.x * 0.55) - mix(0.22, 0.34, vRand.w);
+    mask = 1.0 - smoothstep(-0.035, 0.045, oct);
+    float facet = smoothstep(0.18, 0.0, length(rp - vec2(-0.08, -0.08)));
+    rimSheen = facet * 0.75;
+  }
+
+  // Variasi warna polimer dingin alami (bening es, biru PET tipis, abu-laut) + kilau sudut cahaya
+  vec3 petTint = mix(vec3(0.76, 0.90, 1.0), vec3(1.0, 1.0, 1.0), vRand.w);
+  vec3 baseCol = uColor * petTint;
+  vec3 finalCol = baseCol * (0.82 + rimSheen * 0.75) + vec3(0.55, 0.78, 0.98) * (vGlint * (0.45 + rimSheen));
+
+  float alpha = mask * vAlpha * (0.72 + vGlint * 0.45);
   if (alpha <= 0.002) discard;
-  gl_FragColor = vec4(uColor, alpha);
+  gl_FragColor = vec4(finalCol, min(1.0, alpha));
 }
 `;

@@ -112,18 +112,21 @@ describe("Particles (Mikroplastik)", () => {
     const seed = new THREE.Vector3(aSeed.getX(42), aSeed.getY(42), aSeed.getZ(42));
     const rand = new THREE.Vector4(aRand.getX(42), aRand.getY(42), aRand.getZ(42), aRand.getW(42));
 
-    // Saat pecah penuh uBreak=1: partikel menyebar menjauh dari botol
+    // Saat pecah penuh uBreak=1: partikel menyebar menjauh dari botol & serpihan PET 3D muncul
+    expect(particles.shardsMesh.visible).toBe(false);
     particles.setParams({ breakAmt: 1, flow: 0, settle: 0, time: 12.5 });
+    expect(particles.shardsMesh.visible).toBe(true);
     const brokenPos = computeParticlePosition(seed, rand, particles.getState());
     expect(brokenPos.distanceTo(seed)).toBeGreaterThan(0.5);
 
-    // Saat ditarik ke 3 ikan (uFlow=1): partikel berkumpul di posisi target ikan
+    // Saat ditarik ke 3 ikan (uFlow=1): partikel berkumpul di posisi target ikan & serpihan makro larut
     const attractTargets: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = [
       new THREE.Vector3(-1.5, 0.2, 0),
       new THREE.Vector3(0.0, 0.5, -0.4),
       new THREE.Vector3(1.6, -0.1, 0.2),
     ];
     particles.setParams({ breakAmt: 1, flow: 1, settle: 0, attract: attractTargets, time: 3 });
+    expect(particles.shardsMesh.visible).toBe(false);
     const flowPos = computeParticlePosition(seed, rand, particles.getState());
     const minFishDist = Math.min(...attractTargets.map((t) => flowPos.distanceTo(t)));
     expect(minFishDist).toBeLessThan(0.05);
@@ -137,6 +140,7 @@ describe("Particles (Mikroplastik)", () => {
 
     // Rewind punchline: uBreak=0, uFlow=0, uSettle=0 -> kembali TEPAT ke aSeed meskipun time besar
     particles.setParams({ breakAmt: 0, flow: 0, settle: 0, time: 99.0 });
+    expect(particles.shardsMesh.visible).toBe(false);
     const rewoundPos = computeParticlePosition(seed, rand, particles.getState());
     expect(rewoundPos.distanceTo(seed)).toBeLessThan(1e-6);
 

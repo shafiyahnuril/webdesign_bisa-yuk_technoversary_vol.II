@@ -3,6 +3,7 @@ import { CUES, PALETTE } from "@/lib/tokens";
 import type { Scene } from "../director";
 import { Bins } from "../objects/bins";
 import { Hand } from "../objects/hand";
+import { BinEnvironment } from "../objects/realism-b7-env";
 import type { StageContext } from "../stage";
 import { clamp01, easeInOutQuad, lerp, smoothstep } from "../util/math";
 import { createFlashPass, type FlashPass } from "./flash";
@@ -29,7 +30,9 @@ export function createB7Scene(): Scene {
   let ctx: StageContext | null = null;
   let hand: Hand | null = null;
   let bins: Bins | null = null;
+  let env: BinEnvironment | null = null;
   let flashPass: FlashPass | null = null;
+  let elapsed = 0;
 
   return {
     id: "b7",
@@ -43,8 +46,10 @@ export function createB7Scene(): Scene {
         hand = stageCtx.shared.register("hand", new Hand(stageCtx.scene));
         hand.group.visible = false;
       }
-      bins = new Bins(stageCtx.scene);
+      bins = new Bins(stageCtx.scene, stageCtx.quality);
       bins.group.visible = false;
+      env = new BinEnvironment(stageCtx.scene, stageCtx.quality);
+      env.group.visible = false;
 
       flashPass =
         stageCtx.shared.get<FlashPass>("flash") ??
@@ -61,6 +66,9 @@ export function createB7Scene(): Scene {
 
       bins.reset();
       bins.group.visible = true;
+      elapsed = 0;
+      env?.reset();
+      if (env) env.group.visible = true;
 
       hand.reset();
       hand.group.visible = true;
@@ -107,10 +115,12 @@ export function createB7Scene(): Scene {
       ctx.camera.position.set(camX, 1.4, 6.8);
       LOOK_AT.set(camX, 1.3, 0);
       ctx.camera.lookAt(LOOK_AT);
+      if (env) env.update(0, ctx.camera, ctx.size);
     },
 
-    update(t: number) {
+    update(t: number, _p: number, dt: number) {
       if (!ctx || !hand || !bins || !flashPass) return;
+      if (!ctx.reducedMotion && dt > 0) elapsed += dt;
       const { bottle, contactShadow } = ctx.shared;
       const water = ctx.shared.get("water");
       if (water) water.group.visible = false;
@@ -242,6 +252,12 @@ export function createB7Scene(): Scene {
       ctx.camera.position.set(camX, 1.45, camZ + portraitZBoost + 2.3 * composition);
       LOOK_AT.set(camX, 1.3 + binOffsetY * 0.5 + 0.35 * composition, 0);
       ctx.camera.lookAt(LOOK_AT);
+
+      if (env) {
+        env.group.visible = true;
+        env.setCue(cueMix);
+        env.update(elapsed, ctx.camera, ctx.size);
+      }
     },
 
     exit() {
@@ -249,15 +265,19 @@ export function createB7Scene(): Scene {
       ctx.camera.clearViewOffset();
       ctx.shared.bottle.detach(false);
       if (bins) bins.group.visible = false;
+      if (env) env.group.visible = false;
       if (hand) hand.group.visible = false;
       flashPass?.setActive(false);
     },
 
     dispose() {
       bins?.dispose();
+      env?.dispose();
       bins = null;
+      env = null;
       flashPass = null;
       hand = null;
+      elapsed = 0;
       ctx = null;
     },
   };

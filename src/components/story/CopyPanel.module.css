@@ -6,12 +6,12 @@
   background: transparent;
   box-shadow: none;
   color: var(--ink-now);
-  text-shadow: 0 2px 20px rgba(3, 10, 24, 0.36);
+  text-shadow: 0 2px 18px color-mix(in oklch, var(--cp0-bg) 42%, transparent);
 }
 
 .light {
   color: var(--c10-ink);
-  text-shadow: 0 1px 12px rgba(244, 248, 242, 0.55);
+  text-shadow: 0 1px 10px color-mix(in oklch, var(--panel-light) 64%, transparent);
 }
 
 @media (max-width: 768px) {

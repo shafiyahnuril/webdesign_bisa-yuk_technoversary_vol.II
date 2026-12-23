@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { makeBottleCrack } from "../textures/crack";
-import { makeBottleLabel } from "../textures/label";
-import { makePetBottleSurfaceSet, type PbrTextureSet } from "../textures/pbr-maps";
+import { makeBottleSleeve, makePetMicroRelief } from "../textures/bottle-finish";
 
 export interface BottleParams {
   turbid: number;
@@ -27,6 +26,7 @@ export interface BottleUniforms {
   uDirt: { value: number };
   uOpacity: { value: number };
   uHasCrack: { value: number };
+  uBackdropTint: { value: THREE.Vector4 };
   tCrackMask: { value: THREE.Texture | null };
   tCrackGrowth: { value: THREE.Texture | null };
 }
@@ -38,8 +38,8 @@ export interface BottleMaterialSet {
   label: THREE.MeshStandardMaterial;
   uniforms: BottleUniforms;
   crackTextures: { mask: THREE.CanvasTexture; growth: THREE.CanvasTexture };
-  labelTexture: THREE.CanvasTexture;
-  petSurface: PbrTextureSet | null;
+  labelTexture: THREE.DataTexture;
+  petSurface: THREE.DataTexture | null;
   transmission: boolean;
   crackSize: 512 | 1024;
 }
@@ -49,6 +49,25 @@ const TURBID_ATTENUATION = new THREE.Color("#6B7F8F");
 const CLEAN_BODY_TINT = new THREE.Color("#FFFFFF");
 const LOW_CLEAN_TINT = new THREE.Color("#CFE9FF");
 const LOW_TURBID_TINT = new THREE.Color("#6B7F8F");
+
+const tintedTransmissionChunk = THREE.ShaderChunk.transmission_pars_fragment.replace(
+  "return textureBicubic( transmissionSamplerMap, fragCoord.xy, lod );",
+  `vec4 refraction = textureBicubic( transmissionSamplerMap, fragCoord.xy, lod );
+  float clearBackground = 1.0 - clamp(2.0 * refraction.a - 1.0, 0.0, 1.0);
+  refraction.rgb = mix(refraction.rgb, rbBackdropTint.rgb, rbBackdropTint.a * clearBackground);
+  return refraction;`,
+);
+
+function tintTransmission(
+  shader: Parameters<THREE.Material["onBeforeCompile"]>[0],
+  tint: BottleUniforms["uBackdropTint"],
+) {
+  shader.uniforms.rbBackdropTint = tint;
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <transmission_pars_fragment>",
+    `uniform vec4 rbBackdropTint;\n${tintedTransmissionChunk}`,
+  );
+}
 
 function attachBodyShaderHooks(
   mat: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial,
@@ -64,6 +83,7 @@ function attachBodyShaderHooks(
     shader.uniforms.uHasCrack = uniforms.uHasCrack;
     shader.uniforms.tCrackMask = uniforms.tCrackMask;
     shader.uniforms.tCrackGrowth = uniforms.tCrackGrowth;
+    if (mat instanceof THREE.MeshPhysicalMaterial) tintTransmission(shader, uniforms.uBackdropTint);
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -147,7 +167,7 @@ function attachBodyShaderHooks(
 function createBodyMaterial(
   transmission: boolean,
   uniforms: BottleUniforms,
-  petSurface: PbrTextureSet | null,
+  petSurface: THREE.DataTexture | null,
 ): THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial {
   if (!transmission) {
     const mat = new THREE.MeshStandardMaterial({
@@ -165,19 +185,18 @@ function createBodyMaterial(
 
   const mat = new THREE.MeshPhysicalMaterial({
     color: CLEAN_BODY_TINT,
-    roughness: 0.06,
+    roughness: 0.09,
     metalness: 0,
     ior: 1.49,
     reflectivity: 0.94,
     clearcoat: 0.6,
     clearcoatRoughness: 0.03,
     transmission: 1,
-    thickness: 0.28,
+    thickness: 0.19,
     attenuationColor: CLEAN_ATTENUATION.clone(),
     attenuationDistance: 7.0,
-    normalMap: petSurface?.normalMap ?? null,
-    normalScale: new THREE.Vector2(0.14, 0.14),
-    roughnessMap: petSurface?.roughnessMap ?? null,
+    bumpMap: petSurface,
+    bumpScale: 0.019,
     transparent: false,
     opacity: 1,
     depthWrite: true,
@@ -195,21 +214,26 @@ function createBodyMaterial(
 function createLiquidMaterial(
   transmission: boolean,
   clipPlane: THREE.Plane,
+  tint: BottleUniforms["uBackdropTint"],
 ): THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial {
   if (transmission) {
-    return new THREE.MeshPhysicalMaterial({
+    const liquid = new THREE.MeshPhysicalMaterial({
       color: "#D4F1FF",
       roughness: 0.025,
       metalness: 0,
       ior: 1.333,
       transmission: 0.9,
-      thickness: 0.35,
+      thickness: 0.28,
       transparent: true,
       opacity: 0.52,
       envMapIntensity: 1.15,
       clippingPlanes: [clipPlane],
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
+    liquid.customProgramCacheKey = () => "rebottle-liquid-with-backdrop";
+    liquid.onBeforeCompile = (shader) => tintTransmission(shader, tint);
+    return liquid;
   }
   return new THREE.MeshStandardMaterial({
     color: "#BFE9FF",
@@ -219,6 +243,7 @@ function createLiquidMaterial(
     opacity: 0.55,
     clippingPlanes: [clipPlane],
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 
@@ -228,8 +253,8 @@ export function createBottleMaterials(opts: {
   clipPlane: THREE.Plane;
 }): BottleMaterialSet {
   const crackTextures = makeBottleCrack(opts.crackSize);
-  const labelTexture = makeBottleLabel();
-  const petSurface = opts.transmission ? makePetBottleSurfaceSet(256) : null;
+  const labelTexture = makeBottleSleeve();
+  const petSurface = opts.transmission ? makePetMicroRelief() : null;
 
   const uniforms: BottleUniforms = {
     uBreak: { value: 0 },
@@ -237,6 +262,7 @@ export function createBottleMaterials(opts: {
     uDirt: { value: 0 },
     uOpacity: { value: 1 },
     uHasCrack: { value: 1 },
+    uBackdropTint: { value: new THREE.Vector4(0, 0, 0, 0) },
     tCrackMask: { value: crackTextures.mask },
     tCrackGrowth: { value: crackTextures.growth },
   };
@@ -244,10 +270,10 @@ export function createBottleMaterials(opts: {
   const body = createBodyMaterial(opts.transmission, uniforms, petSurface);
   const cap = new THREE.MeshStandardMaterial({
     color: "#AEDCF7",
-    roughness: 0.38,
-    metalness: 0.04,
+    roughness: 0.46,
+    metalness: 0.01,
   });
-  const liquid = createLiquidMaterial(opts.transmission, opts.clipPlane);
+  const liquid = createLiquidMaterial(opts.transmission, opts.clipPlane, uniforms.uBackdropTint);
   const label = new THREE.MeshStandardMaterial({
     color: "#FFFFFF",
     map: labelTexture,
@@ -277,10 +303,11 @@ export function updateBottleMaterials(mats: BottleMaterialSet, params: BottlePar
   mats.uniforms.uOpacity.value = opacity;
 
   const body = mats.body;
-  body.roughness = (body instanceof THREE.MeshPhysicalMaterial ? 0.06 : 0.14) + 0.44 * turbid;
+  body.roughness = (body instanceof THREE.MeshPhysicalMaterial ? 0.09 : 0.14) + 0.44 * turbid;
 
   if (body instanceof THREE.MeshPhysicalMaterial) {
     body.clearcoat = 0.6 - 0.45 * dirt;
+    body.bumpScale = 0.019 - 0.01 * turbid - 0.006 * crack;
     body.attenuationColor.lerpColors(CLEAN_ATTENUATION, TURBID_ATTENUATION, turbid);
     body.transmission = 1 - 0.45 * turbid;
     const isFading = opacity < 0.999 || breakAmt > 0.001 || crack > 0.001 || dirt > 0.001;
@@ -325,13 +352,17 @@ export function swapBottleMaterialQuality(
     mats.body.dispose();
     mats.liquid.dispose();
     if (opts.transmission && !mats.petSurface) {
-      mats.petSurface = makePetBottleSurfaceSet(256);
+      mats.petSurface = makePetMicroRelief();
     } else if (!opts.transmission && mats.petSurface) {
       mats.petSurface.dispose();
       mats.petSurface = null;
     }
     mats.body = createBodyMaterial(opts.transmission, mats.uniforms, mats.petSurface);
-    mats.liquid = createLiquidMaterial(opts.transmission, opts.clipPlane);
+    mats.liquid = createLiquidMaterial(
+      opts.transmission,
+      opts.clipPlane,
+      mats.uniforms.uBackdropTint,
+    );
     mats.transmission = opts.transmission;
   }
 

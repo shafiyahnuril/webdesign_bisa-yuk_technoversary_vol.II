@@ -37,7 +37,8 @@ function isFactVerified(fact: Fact): fact is Fact & { value: string | number; ye
 function renderFactLine(fact: Fact): string | null {
   if (!isFactVerified(fact)) return null;
   const valStr = fact.unit ? `${fact.value} ${fact.unit}` : String(fact.value);
-  return fact.statement.replace("{X}", valStr);
+  const statement = fact.statement.replace("{X}", valStr);
+  return `${statement} (${fact.publisher}, ${fact.year})`;
 }
 
 export const STATIC_PANEL_SPECS: readonly StaticPanelSpec[] = [
@@ -188,6 +189,7 @@ export function StaticPanel({
   const lamaTerurai = FACTS["lama-terurai"];
   const verifiedYears =
     isFactVerified(lamaTerurai) && typeof lamaTerurai.value === "number" ? lamaTerurai.value : null;
+  const riverFact = renderFactLine(FACTS["sampah-sungai-laut"]);
   const bleachFact = renderFactLine(FACTS["terumbu-pemutihan"]);
   const seaFact = renderFactLine(FACTS["kenaikan-laut"]);
   const mpFactLine = renderFactLine(FACTS["mikroplastik-mingguan"]);
@@ -272,6 +274,9 @@ export function StaticPanel({
                 </div>
               ) : null}
               <p className={styles.lead}>{COPY["ch3.sub"]}</p>
+              {verifiedYears === null && riverFact ? (
+                <p className={styles.factLine}>{riverFact}</p>
+              ) : null}
             </CopyPanel>
           )}
 

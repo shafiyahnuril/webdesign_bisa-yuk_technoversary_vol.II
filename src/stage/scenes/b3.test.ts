@@ -117,7 +117,9 @@ describe("CityEnvironment & Scene B3 (Tersesat)", () => {
     expect(cityHigh.fencePosts.count).toBe(40);
     expect(cityHigh.totalTrashCount).toBe(TRASH_COUNT_DESKTOP);
     expect(TRASH_COUNT_DESKTOP).toBe(28);
-    expect(cityHigh.bridgeGroup.children.length).toBeGreaterThanOrEqual(4);
+    expect(cityHigh.bridgeGroup.children).toHaveLength(1);
+    expect(cityHigh.midBuildings.geometry).not.toBe(cityHigh.nearBuildings.geometry);
+    expect(cityHigh.midBuildings.instanceColor?.count).toBe(40);
 
     // Deterministik: instance kedua dengan seed 7 memiliki matriks gedung jauh yang identik
     const cityHigh2 = new CityEnvironment(parent, QUALITY_PRESETS.high, false);
@@ -165,6 +167,7 @@ describe("CityEnvironment & Scene B3 (Tersesat)", () => {
     expect(ctx.camera.position.y).toBeCloseTo(0.45, 3);
     expect(ctx.camera.position.z).toBeCloseTo(5.2, 3);
     expect(water.group.visible).toBe(true);
+    expect(water.mesh.geometry.index?.count).toBe(104 * 104 * 6);
     expect(water.getDimensions()).toEqual({ width: 40, depth: 14 });
     expect(ctx.scene.fog).toBeInstanceOf(THREE.FogExp2);
 
@@ -194,6 +197,7 @@ describe("CityEnvironment & Scene B3 (Tersesat)", () => {
 
     b3.exit();
     expect(water.group.visible).toBe(false);
+    expect(water.mesh.geometry.index?.count).toBe(QUALITY_PRESETS.high.waterSegments ** 2 * 6);
     b3.dispose();
     expect(bottleDispose).not.toHaveBeenCalled();
     expect(waterDispose).not.toHaveBeenCalled();
@@ -296,7 +300,10 @@ describe("CityEnvironment & Scene B3 (Tersesat)", () => {
       for (let i = 0; i < totalSteps; i++) {
         ctx.uniforms.uTime.value += dt;
         const dir = i < hz ? 1 : -1;
-        const t = i < hz ? 0.15 + i * (0.0025 * (60 / hz)) : 0.15 + hz * (0.0025 * (60 / hz)) - (i - hz) * (0.002 * (60 / hz));
+        const t =
+          i < hz
+            ? 0.15 + i * (0.0025 * (60 / hz))
+            : 0.15 + hz * (0.0025 * (60 / hz)) - (i - hz) * (0.002 * (60 / hz));
         b3.update(t, 0.1429 + t * 0.089, dt);
 
         // Pastikan clock air tidak didorong oleh localT (selalu uTime * 0.65)
@@ -310,11 +317,16 @@ describe("CityEnvironment & Scene B3 (Tersesat)", () => {
 
         // Kemiringan tetap dalam batas ±5.5° dari base apung horizontal
         const baseQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, t * 1.4, 1.32));
-        expect(ctx.shared.bottle.group.quaternion.angleTo(baseQ)).toBeLessThanOrEqual((5.5 * Math.PI) / 180);
+        expect(ctx.shared.bottle.group.quaternion.angleTo(baseQ)).toBeLessThanOrEqual(
+          (5.5 * Math.PI) / 180,
+        );
 
         if (i > 0 && !(dir < 0 && i === hz)) {
           maxDeltaPos = Math.max(maxDeltaPos, ctx.shared.bottle.group.position.distanceTo(prevPos));
-          maxDeltaQuat = Math.max(maxDeltaQuat, ctx.shared.bottle.group.quaternion.angleTo(prevQuat));
+          maxDeltaQuat = Math.max(
+            maxDeltaQuat,
+            ctx.shared.bottle.group.quaternion.angleTo(prevQuat),
+          );
         }
         prevPos.copy(ctx.shared.bottle.group.position);
         prevQuat.copy(ctx.shared.bottle.group.quaternion);

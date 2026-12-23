@@ -175,7 +175,8 @@ export function StageCanvas({
                   projected!.set(position.x, position.y, position.z).project(camera);
                   const { x, y, z } = projected!;
                   const px = ((x + 1) * size.w) / 2;
-                  const minPy = size.w <= 768 ? 138 : 116;
+                  // Jaga jarak aman dari Navbar (label bergeser ke atas -100% setinggi ~44px)
+                  const minPy = size.w <= 768 ? 140 : 152;
                   const py = Math.max(minPy, ((1 - y) * size.h) / 2);
                   label.style.visibility = z >= -1 && z <= 1 && Math.abs(x) <= 1.2 ? "" : "hidden";
                   label.style.transform = `translate3d(${px.toFixed(2)}px,${py.toFixed(2)}px,0) translate(-50%,-100%)`;

@@ -54,10 +54,10 @@ function mockScrollEnv(scrollHeight = 23400, innerHeight = 1000) {
     const top = typeof arg1 === "number" ? (arg2 ?? 0) : (arg1.top ?? 0);
     scrollY = Math.max(0, Math.min(maxScroll(), top));
   });
+  // Browser mengantrekan event scroll setelah penangan input selesai.
   const scrollBy = vi.fn((arg1: number | ScrollToOptions, arg2?: number) => {
     const delta = typeof arg1 === "number" ? (arg2 ?? 0) : (arg1.top ?? 0);
     scrollY = Math.max(0, Math.min(maxScroll(), scrollY + delta));
-    window.dispatchEvent(new Event("scroll"));
   });
 
   vi.stubGlobal("scrollTo", scrollTo);
@@ -208,6 +208,55 @@ describe("story-engine & input", () => {
     for (let i = 0; i < 20; i++)
       window.dispatchEvent(new WheelEvent("wheel", { deltaY: 10000, cancelable: true }));
     expect(env.getScrollY()).toBeLessThanOrEqual(window.innerHeight * 0.9);
+  });
+
+  it("mulai bergerak pada tick pertama setelah wheel walau event scroll belum dikirim", () => {
+    const viewport = 1000;
+    const maxScroll = (TOTAL_VH / 100) * viewport;
+    const env = mockScrollEnv(maxScroll + viewport, viewport);
+    const { scheduler, step } = createManualScheduler();
+    const engine = createStoryEngine({ scheduler });
+    engine.mount(document.createElement("div"));
+    activeCleanups.push(() => engine.unmount());
+    const onFrame = vi.fn();
+    engine.onFrame(onFrame);
+
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, cancelable: true }));
+    const target = env.getScrollY() / maxScroll;
+    expect(target).toBeGreaterThan(0);
+    expect(engine.state.target).toBe(target);
+    expect(engine.state.shown).toBe(0);
+
+    step(1 / 60);
+    expect(engine.state.shown).toBeGreaterThan(0);
+    expect(onFrame).toHaveBeenCalledExactlyOnceWith(engine.state.shown, 1 / 60);
+  });
+
+  it.each([60, 120, 144])("impuls wheel mencapai 90 persen dalam 250 ms pada %i Hz", (hz) => {
+    const viewport = 1000;
+    const maxScroll = (TOTAL_VH / 100) * viewport;
+    mockScrollEnv(maxScroll + viewport, viewport);
+    const { scheduler, step } = createManualScheduler();
+    const engine = createStoryEngine({ scheduler });
+    engine.mount(document.createElement("div"));
+    activeCleanups.push(() => engine.unmount());
+
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, cancelable: true }));
+    window.dispatchEvent(new Event("scroll"));
+    const target = engine.state.target;
+    const dt = 1 / hz;
+    const cap = (ENGINE.MAX_SPEED_VH / TOTAL_VH) * dt;
+    expect(target).toBeGreaterThan(0);
+
+    let previous = 0;
+    for (let frame = 0; frame < hz / 4; frame++) {
+      step(dt);
+      expect(engine.state.shown).toBeGreaterThanOrEqual(previous);
+      expect(engine.state.shown - previous).toBeLessThanOrEqual(cap + 1e-9);
+      expect(engine.state.shown).toBeLessThanOrEqual(target);
+      previous = engine.state.shown;
+    }
+    expect(engine.state.shown).toBeGreaterThanOrEqual(target * 0.9);
   });
 
   it("memisahkan input terkontrol dari listener scroll pasif", () => {

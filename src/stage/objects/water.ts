@@ -399,10 +399,27 @@ export class WaterSystem implements SharedObjectHandle {
     (u.uSunDir!.value as THREE.Vector3).copy(snapshot.sunDir);
   }
 
+  /** Menetapkan titik kontak buih (x, z, radius, kekuatan) di tepi tiang dermaga atau botol. */
+  setFoamPoint(index: number, x: number, z: number, radius: number, strength: number): void {
+    const arr = this.material.uniforms.uFoamPoints?.value as THREE.Vector4[] | undefined;
+    if (!arr || index < 0 || index >= arr.length) return;
+    arr[index]!.set(x, z, Math.max(0.05, radius), clamp01(strength));
+  }
+
+  /** Menghapus seluruh titik kontak buih (dipanggil saat berpindah/keluar scene). */
+  clearFoamPoints(): void {
+    const arr = this.material.uniforms.uFoamPoints?.value as THREE.Vector4[] | undefined;
+    if (!arr) return;
+    for (let i = 0; i < arr.length; i++) {
+      arr[i]!.set(0, 0, 0.2, 0);
+    }
+  }
+
   reset(): void {
     this.group.visible = false;
     this.group.position.set(0, 0, 0);
     this.group.rotation.set(0, 0, 0);
+    this.clearFoamPoints();
     this.setMode("river");
     this.setParams({
       time: 0,

@@ -28,9 +28,8 @@
   gap: var(--s-2);
   padding: var(--s-1) var(--s-3);
   border-radius: var(--r-full);
-  border: var(--line-thin) solid
-    color-mix(in oklch, var(--ink-now) 22%, transparent);
-  background: color-mix(in oklch, var(--bg-now) 78%, #000000 22%);
+  border: var(--line-thin) solid color-mix(in oklch, var(--ink-now) 22%, transparent);
+  background: color-mix(in oklch, var(--bg-now) 78%, var(--cp0-bg) 22%);
   font: 500 var(--t-ui-sm) / 1.2 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;

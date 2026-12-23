@@ -3,11 +3,25 @@ import {
   makeBrushedMetalSet,
   makeFabricPbrSet,
   makePolymerSurfaceSet,
+  makePowderCoatSet,
   type PbrTextureSet,
 } from "../textures/pbr-maps";
+import { makeMachineContact } from "../textures/machine-contact";
+import { makeFurnaceHeat } from "../textures/machine-heat";
+import { makeMachineWear } from "../textures/machine-wear";
+import { mountGlb } from "../util/glb";
 import { clamp01, lerp, smoothstep } from "../util/math";
 import { createRng } from "../util/rng";
 import { createToteProduct, type ProductHandle } from "./products";
+import { mergeParts } from "./realism-geometry";
+import {
+  buildCutterShaft,
+  buildFurnaceFallback,
+  buildFurnaceHardware,
+  buildShredderFrame,
+  buildSpinneretSupport,
+  buildTankHardware,
+} from "./realism-process";
 
 export type ProcessStationId = "cacah" | "cuci" | "lebur" | "cetak";
 
@@ -60,6 +74,7 @@ export class ProcessLine {
   readonly tote: ProductHandle;
 
   private readonly rotorGroup: THREE.Group;
+  private readonly counterRotorGroup: THREE.Group;
   private readonly flakesMesh: THREE.InstancedMesh;
   private readonly flakeSeeds: readonly {
     x: number;
@@ -76,6 +91,10 @@ export class ProcessLine {
   private readonly mouthMat: THREE.MeshBasicMaterial;
   private readonly ribbonMat: THREE.MeshBasicMaterial;
   private readonly shimmerMesh: THREE.Mesh;
+  private readonly furnaceModel: ReturnType<typeof mountGlb>;
+  private readonly heatTexture: THREE.DataTexture;
+  private readonly paintWear: THREE.DataTexture;
+  private readonly contactMap: THREE.DataTexture;
 
   private readonly dummy = new THREE.Object3D();
   private readonly geometries: THREE.BufferGeometry[] = [];
@@ -87,18 +106,22 @@ export class ProcessLine {
     this.group.name = "O-PROCESS";
     this.compactMode = compact;
 
-    const metalSet = makeBrushedMetalSet(256, 1, 1);
-    const polymerSet = makePolymerSurfaceSet(256, 2, 2);
-    const fabricSet = makeFabricPbrSet("canvas", 256, 2, 2);
-    this.textureSets.push(metalSet, polymerSet, fabricSet);
+    const textureSize = compact ? 64 : 128;
+    const metalSet = makeBrushedMetalSet(textureSize, 1, 1);
+    const polymerSet = makePolymerSurfaceSet(textureSize, 2, 2);
+    const fabricSet = makeFabricPbrSet("canvas", textureSize, 2, 2);
+    const paintSet = makePowderCoatSet(textureSize);
+    this.paintWear = makeMachineWear(textureSize);
+    this.textureSets.push(metalSet, polymerSet, fabricSet, paintSet);
 
     const metalDark = new THREE.MeshStandardMaterial({
-      color: "#1F393D",
-      normalMap: metalSet.normalMap ?? null,
+      color: "#4a6668",
+      map: this.paintWear,
+      normalMap: paintSet.normalMap ?? null,
       normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: metalSet.roughnessMap ?? null,
-      roughness: 0.44,
-      metalness: 0.62,
+      roughnessMap: paintSet.roughnessMap ?? null,
+      roughness: 0.66,
+      metalness: 0.34,
       envMapIntensity: 1.05,
     });
     const steelBright = new THREE.MeshStandardMaterial({
@@ -136,9 +159,22 @@ export class ProcessLine {
     floorGeom.rotateX(-Math.PI * 0.5);
     const floor = new THREE.Mesh(floorGeom, floorMat);
     floor.position.set(9, -0.02, 0);
-    this.geometries.push(floorGeom);
-    this.materials.push(metalDark, steelBright, tealAccent, glassPanelMat, floorMat);
-    this.group.add(floor);
+    const shadows = mergeParts(
+      PROCESS_STATIONS.map(({ x }) =>
+        new THREE.PlaneGeometry(4.1, 2.7).rotateX(-Math.PI / 2).translate(x, -0.01, 0),
+      ),
+    );
+    this.contactMap = makeMachineContact();
+    const contactMat = new THREE.MeshBasicMaterial({
+      color: "#081817",
+      alphaMap: this.contactMap,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    });
+    this.geometries.push(floorGeom, shadows);
+    this.materials.push(metalDark, steelBright, tealAccent, glassPanelMat, floorMat, contactMat);
+    this.group.add(floor, new THREE.Mesh(shadows, contactMat));
 
     // ------------------------------------------------------------------
     // 01 CACAH (x = 0)
@@ -146,32 +182,41 @@ export class ProcessLine {
     const cacahGroup = new THREE.Group();
     cacahGroup.position.set(0, 0, 0);
 
-    const funnelGeom = new THREE.CylinderGeometry(1.1, 0.5, 1.6, 12, 1, true);
+    const funnelGeom = new THREE.CylinderGeometry(1.17, 0.63, 1.25, 4, 1, true)
+      .rotateY(Math.PI / 4)
+      .scale(1.46, 1, 0.95);
     const funnel = new THREE.Mesh(funnelGeom, metalDark);
-    funnel.position.set(0, 2.35, 0);
+    funnel.position.set(0, 2.52, 0);
 
     const panelGeom = new THREE.PlaneGeometry(2.6, 1.5);
     const panel = new THREE.Mesh(panelGeom, glassPanelMat);
     panel.position.set(0, 1.15, 0.95);
 
     this.rotorGroup = new THREE.Group();
-    this.rotorGroup.position.set(0, 1.25, 0);
-    const rotorGeom = new THREE.CylinderGeometry(0.5, 0.5, 1.2, 10);
-    rotorGeom.rotateX(Math.PI * 0.5);
-    const rotorMesh = new THREE.Mesh(rotorGeom, tealAccent);
-    const toothGeom = new THREE.BoxGeometry(0.14, 1.18, 1.16);
-    for (let i = 0; i < 3; i++) {
-      const tooth = new THREE.Mesh(toothGeom, steelBright);
-      tooth.rotation.z = (i / 3) * Math.PI;
-      this.rotorGroup.add(tooth);
-    }
-    this.rotorGroup.add(rotorMesh);
+    this.rotorGroup.name = "crusher-drive-shaft";
+    this.rotorGroup.position.set(-0.28, 1.16, 0);
+    this.counterRotorGroup = new THREE.Group();
+    this.counterRotorGroup.name = "crusher-return-shaft";
+    this.counterRotorGroup.position.set(0.28, 1.16, 0);
+    const rotorGeom = buildCutterShaft(compact);
+    this.rotorGroup.add(new THREE.Mesh(rotorGeom, steelBright));
+    this.counterRotorGroup.add(new THREE.Mesh(rotorGeom, steelBright));
+    const shredderFrame = buildShredderFrame();
 
     const trayGeom = new THREE.BoxGeometry(2.4, 0.3, 1.6);
     const tray = new THREE.Mesh(trayGeom, metalDark);
     tray.position.set(0, 0.15, 0);
 
-    const flakeGeom = new THREE.PlaneGeometry(0.12, 0.12);
+    const flakeGeom = new THREE.BufferGeometry();
+    flakeGeom.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [-0.072, -0.03, 0, -0.034, 0.05, 0, 0.063, 0.067, -0.018, 0.046, -0.052, 0.022],
+        3,
+      ),
+    );
+    flakeGeom.setIndex([0, 2, 1, 0, 3, 2]);
+    flakeGeom.computeVertexNormals();
     const flakeMat = new THREE.MeshStandardMaterial({
       color: "#CDE8F8",
       roughness: 0.2,
@@ -183,6 +228,10 @@ export class ProcessLine {
     const rand = createRng(909);
     const builtFlakes: { x: number; y: number; z: number; rx: number; ry: number }[] = [];
     for (let i = 0; i < PROCESS_COUNTS.flakesHigh; i++) {
+      this.flakesMesh.setColorAt(
+        i,
+        new THREE.Color(i % 5 === 0 ? "#74adad" : i % 3 === 0 ? "#92bacb" : "#ebf9fc"),
+      );
       builtFlakes.push({
         x: lerp(-0.95, 0.95, rand()),
         y: lerp(0.32, 0.52, rand()),
@@ -193,9 +242,17 @@ export class ProcessLine {
     }
     this.flakeSeeds = builtFlakes;
 
-    this.geometries.push(funnelGeom, panelGeom, rotorGeom, toothGeom, trayGeom, flakeGeom);
+    this.geometries.push(funnelGeom, panelGeom, rotorGeom, shredderFrame, trayGeom, flakeGeom);
     this.materials.push(flakeMat);
-    cacahGroup.add(funnel, panel, this.rotorGroup, tray, this.flakesMesh);
+    cacahGroup.add(
+      funnel,
+      panel,
+      this.rotorGroup,
+      this.counterRotorGroup,
+      tray,
+      this.flakesMesh,
+      new THREE.Mesh(shredderFrame, metalDark),
+    );
     this.group.add(cacahGroup);
 
     // ------------------------------------------------------------------
@@ -217,6 +274,7 @@ export class ProcessLine {
     wallLeft.position.set(-1.53, 0.7, 0);
     const wallRight = new THREE.Mesh(tankWallSideGeom, steelBright);
     wallRight.position.set(1.53, 0.7, 0);
+    const tankHardware = buildTankHardware(compact);
 
     const waterGeom = new THREE.BoxGeometry(2.92, 0.84, 1.72);
     const waterMat = new THREE.MeshStandardMaterial({
@@ -226,6 +284,8 @@ export class ProcessLine {
       roughness: 0.12,
       metalness: 0.08,
       envMapIntensity: 1.3,
+      normalMap: polymerSet.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.15, 0.19),
       depthWrite: false,
     });
     const water = new THREE.Mesh(waterGeom, waterMat);
@@ -254,9 +314,25 @@ export class ProcessLine {
     });
     this.bubblePoints = new THREE.Points(bubbleGeom, bubbleMat);
 
-    this.geometries.push(tankFloorGeom, tankWallFrontGeom, tankWallSideGeom, waterGeom, bubbleGeom);
+    this.geometries.push(
+      tankFloorGeom,
+      tankWallFrontGeom,
+      tankWallSideGeom,
+      waterGeom,
+      bubbleGeom,
+      tankHardware,
+    );
     this.materials.push(waterMat, bubbleMat);
-    cuciGroup.add(tankFloor, wallBack, wallFront, wallLeft, wallRight, water, this.bubblePoints);
+    cuciGroup.add(
+      tankFloor,
+      wallBack,
+      wallFront,
+      wallLeft,
+      wallRight,
+      water,
+      this.bubblePoints,
+      new THREE.Mesh(tankHardware, metalDark),
+    );
     this.group.add(cuciGroup);
 
     // ------------------------------------------------------------------
@@ -265,44 +341,53 @@ export class ProcessLine {
     const leburGroup = new THREE.Group();
     leburGroup.position.set(12, 0, 0);
 
-    const furnaceGeom = new THREE.BoxGeometry(3, 2.4, 2);
+    const furnaceGeom = buildFurnaceFallback();
     const furnace = new THREE.Mesh(furnaceGeom, metalDark);
-    furnace.position.set(0, 1.2, 0);
+    const furnaceAnchor = new THREE.Group();
+    furnaceAnchor.add(furnace);
+    this.furnaceModel = mountGlb(furnaceAnchor, furnace, "process-furnace.glb", !compact);
+    const furnaceHardware = buildFurnaceHardware();
 
-    const mouthGeom = new THREE.PlaneGeometry(1.0, 0.7);
-    this.mouthMat = new THREE.MeshBasicMaterial({ color: "#F6B35A" });
+    const mouthGeom = new THREE.PlaneGeometry(1.06, 0.725);
+    this.heatTexture = makeFurnaceHeat();
+    this.mouthMat = new THREE.MeshBasicMaterial({ color: "#F6B35A", map: this.heatTexture });
     const mouth = new THREE.Mesh(mouthGeom, this.mouthMat);
-    mouth.position.set(0, 1.15, 1.02);
+    mouth.position.set(0, 1.15, 0.626);
 
     this.furnaceLight = new THREE.PointLight("#F6B35A", 2.2, 4.2);
     this.furnaceLight.position.set(0, 1.15, 1.4);
-
-    const extruderGeom = new THREE.CylinderGeometry(0.32, 0.32, 1.2, 10);
-    extruderGeom.rotateZ(Math.PI * 0.5);
-    const extruder = new THREE.Mesh(extruderGeom, steelBright);
-    extruder.position.set(1.9, 1.05, 0);
 
     const ribbonGeom = buildMeltRibbonGeometry();
     this.ribbonMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
     });
     const ribbon = new THREE.Mesh(ribbonGeom, this.ribbonMat);
     ribbon.position.set(3.2, 1.05, 0);
 
     const shimmerGeom = new THREE.PlaneGeometry(1.4, 0.9);
     const shimmerMat = new THREE.MeshBasicMaterial({
-      color: "#FBE7C6",
+      color: "#c0c9c3",
+      alphaMap: this.heatTexture,
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.08,
       depthWrite: false,
     });
     this.shimmerMesh = new THREE.Mesh(shimmerGeom, shimmerMat);
     this.shimmerMesh.position.set(0, 2.65, 0.9);
 
-    this.geometries.push(furnaceGeom, mouthGeom, extruderGeom, ribbonGeom, shimmerGeom);
+    this.geometries.push(furnaceGeom, mouthGeom, furnaceHardware, ribbonGeom, shimmerGeom);
     this.materials.push(this.mouthMat, this.ribbonMat, shimmerMat);
-    leburGroup.add(furnace, mouth, this.furnaceLight, extruder, ribbon, this.shimmerMesh);
+    leburGroup.add(
+      furnaceAnchor,
+      mouth,
+      this.furnaceLight,
+      new THREE.Mesh(furnaceHardware, metalDark),
+      ribbon,
+      this.shimmerMesh,
+    );
     this.group.add(leburGroup);
 
     // ------------------------------------------------------------------
@@ -311,9 +396,8 @@ export class ProcessLine {
     const cetakGroup = new THREE.Group();
     cetakGroup.position.set(18, 0, 0);
 
-    const spinneretGeom = new THREE.BoxGeometry(0.9, 0.5, 0.9);
+    const spinneretGeom = buildSpinneretSupport();
     const spinneret = new THREE.Mesh(spinneretGeom, steelBright);
-    spinneret.position.set(-1.8, 2.0, 0);
 
     const filamentPositions = new Float32Array(PROCESS_COUNTS.filamentsHigh * 6);
     for (let i = 0; i < PROCESS_COUNTS.filamentsHigh; i++) {
@@ -331,7 +415,19 @@ export class ProcessLine {
     const filamentMat = new THREE.LineBasicMaterial({ color: "#DCE8F0" });
     this.filamentLines = new THREE.LineSegments(filamentGeom, filamentMat);
 
-    const spoolGeom = new THREE.CylinderGeometry(0.6, 0.6, 1.1, 12);
+    const spoolGeom = new THREE.LatheGeometry(
+      [
+        [0, -0.57],
+        [0.52, -0.57],
+        [0.53, -0.52],
+        [0.38, -0.52],
+        [0.38, 0.52],
+        [0.53, 0.52],
+        [0.52, 0.57],
+        [0, 0.57],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      compact ? 12 : 20,
+    );
     spoolGeom.rotateX(Math.PI * 0.5);
     this.spoolMesh = new THREE.Mesh(spoolGeom, tealAccent);
     this.spoolMesh.position.set(-0.7, 1.05, 0);
@@ -350,24 +446,13 @@ export class ProcessLine {
     this.fabricMesh = new THREE.Mesh(fabricGeom, fabricMat);
     this.fabricMesh.position.set(0.35, 0.82, 0);
 
-    const tableGeom = new THREE.BoxGeometry(2.4, 0.8, 1.6);
-    const table = new THREE.Mesh(tableGeom, metalDark);
-    table.position.set(1.2, 0.4, 0);
-
     this.tote = createToteProduct();
     this.tote.group.position.set(1.2, 0.8, 0);
     this.tote.group.scale.setScalar(0.5);
 
-    this.geometries.push(spinneretGeom, filamentGeom, spoolGeom, fabricGeom, tableGeom);
+    this.geometries.push(spinneretGeom, filamentGeom, spoolGeom, fabricGeom);
     this.materials.push(filamentMat, fabricMat);
-    cetakGroup.add(
-      spinneret,
-      this.filamentLines,
-      this.spoolMesh,
-      this.fabricMesh,
-      table,
-      this.tote.group,
-    );
+    cetakGroup.add(spinneret, this.filamentLines, this.spoolMesh, this.fabricMesh, this.tote.group);
     this.group.add(cetakGroup);
 
     parent.add(this.group);
@@ -400,11 +485,15 @@ export class ProcessLine {
     return this.compactMode ? PROCESS_COUNTS.filamentsCompact : PROCESS_COUNTS.filamentsHigh;
   }
 
-  update(t: number): void {
+  update(t: number, motionTime = 0): void {
     const progress = clamp01(t);
 
     // 01 Cacah: putar rotor & pancarkan serpihan setelah botol masuk
-    this.rotorGroup.rotation.z = -progress * Math.PI * 10;
+    const shaftAngle = progress * Math.PI * 10 + motionTime * 1.8;
+    this.rotorGroup.rotation.z = -shaftAngle;
+    this.counterRotorGroup.rotation.z = shaftAngle + 0.23;
+    this.rotorGroup.position.y = this.counterRotorGroup.position.y =
+      1.16 + Math.sin(progress * 133 + motionTime * 18) * 0.007;
     const flakeReveal = smoothstep(0.06, 0.22, progress);
     for (let i = 0; i < this.flakesMesh.count; i++) {
       const s = this.flakeSeeds[i]!;
@@ -422,7 +511,7 @@ export class ProcessLine {
     const bAttr = this.bubblePoints.geometry.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < activeBubbles; i++) {
       const b = this.bubbleSeeds[i]!;
-      const yCycle = (b.phase + progress * 4) % 1;
+      const yCycle = (b.phase + progress * 4 + motionTime * 0.28) % 1;
       bAttr.setXYZ(i, b.x, lerp(0.24, 1.02, yCycle), b.z);
     }
     bAttr.needsUpdate = true;
@@ -431,12 +520,12 @@ export class ProcessLine {
     const furnacePeak = Math.sin(clamp01((progress - 0.34) / 0.34) * Math.PI);
     const activeGlow = progress >= 0.34 && progress <= 0.68 ? furnacePeak : 0.25;
     this.furnaceLight.intensity = lerp(0.6, 2.2, activeGlow);
-    this.mouthMat.color.set("#F6B35A").multiplyScalar(lerp(0.65, 1.25, activeGlow));
+    this.mouthMat.color.set("#F6B35A").multiplyScalar(lerp(0.92, 1.65, activeGlow));
     this.ribbonMat.opacity = lerp(0.7, 1.0, activeGlow);
     this.shimmerMesh.position.y = 2.65 + Math.sin(progress * Math.PI * 6) * 0.04;
 
     // 04 Cetak: gulung benang -> kain -> tote bag
-    this.spoolMesh.rotation.z = -progress * Math.PI * 8;
+    this.spoolMesh.rotation.z = -progress * Math.PI * 8 - motionTime * 1.05;
     const printReveal = smoothstep(0.62, 0.92, progress);
     this.fabricMesh.scale.x = lerp(0.35, 1.0, printReveal);
     this.tote.group.scale.setScalar(lerp(0.28, 0.58, printReveal));
@@ -449,6 +538,11 @@ export class ProcessLine {
   }
 
   dispose(): void {
+    this.furnaceModel.dispose();
+    this.heatTexture.dispose();
+    this.paintWear.dispose();
+    this.contactMap.dispose();
+    this.flakesMesh.dispose();
     this.group.removeFromParent();
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();

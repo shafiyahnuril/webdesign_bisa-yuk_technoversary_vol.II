@@ -5,66 +5,65 @@
 export const COPY = {
   // Hero / Bab 1
   "hero.title": "Re:bottle",
-  "hero.tagline": "Satu teguk selesai, perjalananku baru dimulai.",
+  "hero.tagline": "Satu teguk selesai, perjalananku baru mulai.",
   "hero.hint": "(Gulir untuk mulai)",
   "hero.scenario": "Skenario jika pola konsumsi plastik terus berlanjut.",
   "ch1.title": "Lahir",
-  "ch1.line": "Bening, ringan, dan dingin sampai ke tanganmu.",
-  "ch1.sub": "Aku ditempa untuk bertahan ratusan tahun, meski hanya menemani satu siang.", // USULAN
+  "ch1.line": "Bening, dingin, dibuat untuk menemanimu sebentar saja.",
+  "ch1.sub": "Tubuhku dirancang agar tak mudah hancur—padahal kamu hanya butuh isiku.",
   // Bab 2
   "ch2.title": "Sekali Pakai",
-  "ch2.line": "Sepuluh menit di genggamanmu, lalu tutupku kembali rapat.",
-  "ch2.sub": "Saat terlepas dari jemarimu, tubuhku tetap utuh mencari arus baru.", // USULAN
-  // Bab 3 (angka counter berasal dari facts.ts `lama-terurai`)
+  "ch2.line": "Sepuluh menit cukup untuk menghabiskan isiku.",
+  "ch2.sub": "Lalu aku terlepas dari tanganmu. Urusanmu selesai—ceritaku baru mulai.",
+  // Bab 3 (angka counter berasal dari facts.ts `lama-terurai`; fakta sungai dari `sampah-sungai-laut`)
   "ch3.title": "Tersesat",
-  "ch3.counter.label": "tahun lagi", // USULAN
+  "ch3.counter.label": "tahun lagi",
   // Angka counter hanya tampil bila fakta `lama-terurai` verified:true; selama false, pakai `ch3.fallback`.
   "ch3.counter.value": "{X}",
-  "ch3.fallback": "Plastik bisa bertahan sangat lama sebelum terurai.", // USULAN
-  "ch3.sub": "Hujan membawaku masuk selokan, hanyut bersama ribuan kemasan menuju muara.", // USULAN
+  "ch3.fallback": "Plastik bisa bertahan sangat lama sebelum terurai.",
+  "ch3.sub": "Hujan menyeretku dari selokan ke sungai, hanyut bersama kemasan lain menuju muara.",
   // Bab 4
   "ch4.title": "Lautan",
-  "ch4.line": "Muara melepas tubuhku ke samudra yang tampak tenang di permukaan.",
+  "ch4.line": "Muara melepasku ke laut luas yang tampak tenang di permukaan.",
   "ch4.sub":
-    "Di antara terumbu karang yang berwarna, aku melayang sebagai tamu asing di laut yang sunyi.", // USULAN
+    "Di bawah ombak, aku ikut melayang di antara karang—tamu asing yang tak pernah diminta datang.",
   // Opsional; tampil bersama angka dari fakta `terumbu-pemutihan` (verified).
   "ch4.fact": "Sekian persen terumbu karang pernah mengalami pemutihan.",
   // Bab 5
   "ch5.title": "Terurai",
-  "ch5.line": "Ombak dan terik tidak menghapusku, hanya memecahku menjadi ribuan serpihan halus.", // USULAN
-  "ch5.counter.label": "partikel", // USULAN
+  "ch5.line": "Ombak dan terik tidak menghapusku. Mereka hanya memecahku sampai tak lagi terlihat.",
+  "ch5.counter.label": "partikel",
   // Bab 6
   "ch6.title": "Kembali ke Kita",
   "ch6.line": "Kamu makan sekitar {X} mikroplastik per minggu.",
-  "ch6.sub": "Apa yang dilepas dalam sepuluh menit, kini pulang lewat ikan, garam, dan air.", // USULAN
-  "ch6.footnote": "Perkiraan rata-rata dari kajian; hasil tiap orang berbeda.", // USULAN
+  "ch6.sub": "Yang kamu lepas dalam sepuluh menit, diam-diam pulang ke meja makanmu.",
+  "ch6.footnote": "Perkiraan rata-rata dari kajian; hasil tiap orang berbeda.",
   // Dipakai selama fakta `mikroplastik-mingguan` belum verified:true (dok 11 §2.6).
-  "ch6.fallback": "Mikroplastik kini ditemukan di makanan dan minuman kita.", // USULAN
-  // Punchline
-  "punch.line":
-    "Bagaimana jika semua ini tidak terjadi? Akhir perjalananku dimulai dari pilihanmu.", // DISEPAKATI D12: tanpa subteks
+  "ch6.fallback": "Mikroplastik kini ditemukan di makanan dan minuman kita.",
+  // Punchline (DISEPAKATI D12: satu kalimat hening tanpa subteks)
+  "punch.line": "Bagaimana jika semua ini tidak terjadi?",
   // Bab 7
   "ch7.title": "Di Tempat yang Benar",
-  "ch7.line": "Kamu berhenti sepuluh detik, lalu menaruhku di wadah plastik yang bersih.",
+  "ch7.line": "Kamu berhenti sepuluh detik, lalu menaruhku di wadah plastik.",
   "ch7.letter":
-    "Kamu tidak membuangku ke sungai. Terima kasih. Jedamu hari ini menjaga laut tetap bernapas.",
-  "ch7.bins": "Plastik, Kertas, Organik", // USULAN
+    "Kamu tidak membuangku ke sungai. Terima kasih. Sepuluh detikmu mengubah seluruh ujung ceritaku.",
+  "ch7.bins": "Plastik · Kertas · Organik",
   // Bab 8
   "ch8.title": "Perjalanan Kedua",
-  "ch8.letter": "Aku beruntung. Di jalur pemilahan ini, tubuhku kembali dianggap berharga.",
+  "ch8.letter": "Aku beruntung. Banyak temanku tidak pernah sampai sejauh ini.",
   // Hanya tampil bila fakta `botol-terkumpul` verified:true (saat ini false: sembunyikan).
   "ch8.fact": "Sekian persen botol plastik berhasil terkumpul.",
-  "ch8.sub": "Pekerja dan sensor mengelompokkanku bersama ribuan botol jernih untuk hidup kedua.", // USULAN
+  "ch8.sub": "Di jalur pemilahan ini, hanya sebagian dari kami yang tiba dalam keadaan bersih.",
   // Bab 9
   "ch9.title": "Hidup Baru, Tapi...",
   "ch9.letter":
-    "Aku lahir kembali setelah dicacah dan dilebur. Proses ini butuh energi, bukan alasan untuk terus membuang.",
-  "ch9.stations": "Cacah, Cuci, Lebur, Cetak", // USULAN
-  "ch9.note": "Hasilnya biasanya serat atau benda lain, bukan botol lagi.", // USULAN
+    "Aku dicacah, dicuci, lalu dilebur lagi. Daur ulang membantu—tapi butuh air, panas, dan listrik untuk menebus satu kebiasaan singkat.",
+  "ch9.stations": "Cacah, Cuci, Lebur, Cetak",
+  "ch9.note": "Hasilnya biasanya serat atau benda lain, bukan botol lagi.",
   // Bab 10
-  "ch10a.letter": "Terima kasih sudah menemaniku menyusuri dua kemungkinan hidupku.",
-  "ch10b.letter": "Jika harus memakai botol sepertiku, pilahlah agar aku tidak berakhir di laut.",
-  "ch10d.letter": "Namun pilihan terbaik adalah membawa botol yang bisa diisi ulang setiap hari.",
+  "ch10a.letter": "Aku jadi tas yang mungkin kamu bawa pulang hari ini.",
+  "ch10b.letter": "Atau jaket, pot, dan benda-benda di rak ini. Aku senang diselamatkan.",
+  "ch10d.letter": "Tapi jujur, aku lebih senang kalau sejak awal aku tidak perlu dibuat.",
   "ch10e.cta": "Bawa botolmu besok.",
   "end.hint": "(Terus gulir)",
 

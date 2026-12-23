@@ -284,6 +284,8 @@ export function createStoryEngine(opts: CreateStoryEngineOptions = {}): StoryEng
           delta = nextTop - window.scrollY;
         }
         window.scrollBy({ top: delta, behavior: "auto" });
+        // Baca posisi aktual sekarang agar tick berikutnya tidak menunggu event scroll.
+        readScrollTarget();
       },
       onResize: handleResize,
       onVisibilityChange(hidden) {

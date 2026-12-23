@@ -2,8 +2,8 @@
   position: relative;
   display: inline-block;
   margin: 0;
-  font-size: clamp(2.15rem, 3.8vw, 3.35rem);
-  line-height: 0.98;
+  font-size: calc(var(--t-h2) * 1.1);
+  line-height: 1.02;
   letter-spacing: -0.03em;
 }
 
@@ -20,6 +20,7 @@
 
 .char {
   display: inline-block;
+  line-height: 1;
   transform-origin: 50% 0%;
 }
 
@@ -27,20 +28,25 @@
   display: inline-block;
 }
 
+/* Efek meleleh B5 & B6: renggangkan antar-baris dan beri ruang bawah agar huruf tidak menimpa baris berikut */
 .melt {
+  line-height: 1.38;
+  padding-bottom: 0.34em;
   font-variation-settings:
-    "wght" calc(700 - var(--melt, 0) * 280),
+    "wght" calc(700 - var(--melt, 0) * 260),
     "wdth" calc(90 + var(--melt, 0) * 10);
 }
 
 .melt .char {
-  transform: translateY(calc(var(--melt, 0) * var(--d, 1) * 0.12em))
-    scaleY(calc(1 + var(--melt, 0) * var(--s, 1) * 0.35))
-    skewX(calc(var(--melt, 0) * var(--k, 0) * 1deg));
+  transform: translateY(calc(var(--melt, 0) * var(--d, 1) * 0.06em))
+    scaleY(calc(1 + var(--melt, 0) * var(--s, 1) * 0.2))
+    skewX(calc(var(--melt, 0) * var(--k, 0) * 0.8deg));
 }
 
 @media (prefers-reduced-motion: reduce) {
   .melt {
+    line-height: 1.04;
+    padding-bottom: 0;
     font-variation-settings:
       "wght" 700,
       "wdth" 90;

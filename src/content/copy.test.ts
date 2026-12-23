@@ -107,6 +107,7 @@ const AGREED: Record<string, string> = {
   "ch5.title": "Terurai",
   "ch6.title": "Kembali ke Kita",
   "ch6.line": "Kamu makan sekitar {X} mikroplastik per minggu.",
+  "punch.line": "Bagaimana jika semua ini tidak terjadi?",
   "ch7.title": "Di Tempat yang Benar",
   "ch8.title": "Perjalanan Kedua",
   "ch9.title": "Hidup Baru, Tapi...",
@@ -161,6 +162,8 @@ describe("COPY (naskah T8.2)", () => {
     for (const key of [
       "mikroplastik-mingguan",
       "lama-terurai",
+      "sampah-sungai-laut",
+      "kenaikan-laut",
       "terumbu-pemutihan",
       "botol-terkumpul",
     ]) {

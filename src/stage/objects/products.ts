@@ -1,11 +1,12 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { makeNotionsMap, makeWovenTextile } from "../textures/fabric-weave";
 import {
   makeBrushedMetalSet,
   makeCeramicGlazeSet,
   makeFabricPbrSet,
   makeWoodGrainSet,
-  type PbrTextureSet,
 } from "../textures/pbr-maps";
 import { clamp01 } from "../util/math";
 
@@ -69,7 +70,7 @@ export const PRODUCT_SPECS: Record<ProductId, ProductSpec> = {
     width: 3.4,
     height: 1.6,
     depth: 1.2,
-    color: "#9E7858",
+    color: "#5E8F7B",
     x: 3.2,
     portraitVisible: true,
   },
@@ -134,7 +135,7 @@ interface ClothFlutterTarget {
 type BuildHelpers = {
   trackMat: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial;
   trackGeom: (g: THREE.BufferGeometry) => THREE.BufferGeometry;
-  trackSet: (s: PbrTextureSet) => PbrTextureSet;
+  trackSet: <Surface extends { dispose(): void }>(surface: Surface) => Surface;
   trackFlutter: (
     geom: THREE.BufferGeometry,
     weights: Float32Array,
@@ -150,7 +151,7 @@ function makeTrackedProduct(
 ): ProductHandle {
   const trackedMats: ColorTrackedMaterial[] = [];
   const geoms: THREE.BufferGeometry[] = [];
-  const sets: PbrTextureSet[] = [];
+  const sets: { dispose(): void }[] = [];
   const flutters: ClothFlutterTarget[] = [];
 
   const group = buildFn({
@@ -169,6 +170,7 @@ function makeTrackedProduct(
     trackFlutter(geom, weights, amp, phase, freq) {
       const pos = geom.getAttribute("position") as THREE.BufferAttribute | undefined;
       if (!pos) return;
+      pos.setUsage(THREE.DynamicDrawUsage);
       const rest = new Float32Array(pos.array as ArrayLike<number>);
       flutters.push({
         geom,
@@ -308,6 +310,96 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function createFrontSampler(geometry: THREE.BufferGeometry) {
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const surface = new THREE.Mesh(geometry, material);
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
+  const hits: THREE.Intersection[] = [];
+  return {
+    depth(x: number, y: number) {
+      ray.ray.origin.set(x, y, 5);
+      hits.length = 0;
+      ray.intersectObject(surface, false, hits);
+      return hits[0]?.point.z ?? 0;
+    },
+    dispose() {
+      material.dispose();
+    },
+  };
+}
+
+function buildWebbing(
+  curve: THREE.CatmullRomCurve3,
+  segments: number,
+  width: number,
+  thickness: number,
+) {
+  const sides = 6;
+  const geometry = new THREE.TubeGeometry(curve, segments, width * 0.5, sides, false);
+  const position = geometry.getAttribute("position");
+  for (let row = 0; row <= segments; row++) {
+    const point = curve.getPointAt(row / segments);
+    for (let side = 0; side <= sides; side++) {
+      const vertex = row * (sides + 1) + side;
+      position.setZ(vertex, point.z + ((position.getZ(vertex) - point.z) * thickness) / width);
+    }
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function buildNotion(
+  helpers: BuildHelpers,
+  points: THREE.Vector3[],
+  width: number,
+  kind: "zipper" | "stitch",
+  lowDetail: boolean,
+) {
+  const path = new THREE.CatmullRomCurve3(points);
+  const texture = helpers.trackSet(makeNotionsMap(kind));
+  texture.repeat.y = kind === "zipper" && path.getLength() > 1.8 ? 2 : 1;
+  const material = helpers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: kind === "zipper" ? "#798992" : "#BCCBD0",
+      map: texture,
+      roughness: kind === "zipper" ? 0.42 : 0.92,
+      metalness: kind === "zipper" ? 0.22 : 0,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const detail = buildIndexedGridGeometry(
+    2,
+    lowDetail ? 8 : 16,
+    (u, v) => {
+      const point = path.getPointAt(v);
+      const tangent = path.getTangentAt(v);
+      const across = new THREE.Vector3(tangent.y, -tangent.x, 0).normalize();
+      point.addScaledVector(across, (u - 0.5) * width);
+      return { x: point.x, y: point.y, z: point.z + Math.sin(Math.PI * u) * 0.008, w: 0 };
+    },
+    false,
+  );
+  const mesh = new THREE.Mesh(helpers.trackGeom(detail.geom), material);
+  mesh.name = kind === "zipper" ? "Zipper tape and teeth" : "Topstitch";
+  return mesh;
+}
+
+function buildBlankTag(helpers: BuildHelpers, x: number, y: number, z: number, angle: number) {
+  const geometry = helpers.trackGeom(new THREE.PlaneGeometry(0.19, 0.11));
+  const material = helpers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#9DAEB3",
+      roughness: 0.94,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const tag = new THREE.Mesh(geometry, material);
+  tag.name = "Blank woven tag";
+  tag.position.set(x, y, z);
+  tag.rotation.z = angle;
+  return tag;
+}
+
 /**
  * Penyangga rak meja dari baja sikat untuk menggantung kaus & jaket secara fisik ke rak.
  */
@@ -327,15 +419,19 @@ function addGarmentStand(
 ) {
   const segs = opts.lowDetail ? 8 : 14;
   // Pelat dasar bertumpu rata di atas papan rak (y = 0)
-  const baseGeom = h.trackGeom(new THREE.CylinderGeometry(0.42, 0.46, 0.036, segs));
-  const baseMesh = new THREE.Mesh(baseGeom, metalMat);
-  baseMesh.position.set(0, 0.018, opts.standBackZ);
+  const baseGeom = new THREE.CylinderGeometry(0.42, 0.46, 0.036, segs).translate(
+    0,
+    0.018,
+    opts.standBackZ,
+  );
 
   // Tiang vertikal ramping di belakang garmen
   const poleH = opts.standTopY - 0.14;
-  const poleGeom = h.trackGeom(new THREE.CylinderGeometry(0.024, 0.03, poleH, segs));
-  const poleMesh = new THREE.Mesh(poleGeom, metalMat);
-  poleMesh.position.set(0, poleH * 0.5 + 0.02, opts.standBackZ);
+  const poleGeom = new THREE.CylinderGeometry(0.024, 0.03, poleH, segs).translate(
+    0,
+    poleH * 0.5 + 0.02,
+    opts.standBackZ,
+  );
 
   // Lengan lengkung atas menuju posisi kait hanger di z=0
   const armCurve = new THREE.CatmullRomCurve3([
@@ -343,15 +439,11 @@ function addGarmentStand(
     new THREE.Vector3(0, opts.standTopY, opts.standBackZ * 0.55),
     new THREE.Vector3(0, opts.standTopY - 0.03, 0),
   ]);
-  const armGeom = h.trackGeom(
-    new THREE.TubeGeometry(armCurve, opts.lowDetail ? 8 : 14, 0.022, 6, false),
-  );
-  const armMesh = new THREE.Mesh(armGeom, metalMat);
+  const armGeom = new THREE.TubeGeometry(armCurve, opts.lowDetail ? 8 : 14, 0.022, 6, false);
 
-  const ringGeom = h.trackGeom(new THREE.TorusGeometry(0.055, 0.016, 6, 10));
-  const ringMesh = new THREE.Mesh(ringGeom, metalMat);
-  ringMesh.position.set(0, opts.standTopY - 0.05, 0);
-  ringMesh.rotation.y = Math.PI * 0.5;
+  const ringGeom = new THREE.TorusGeometry(0.055, 0.016, 6, 10)
+    .rotateY(Math.PI * 0.5)
+    .translate(0, opts.standTopY - 0.05, 0);
 
   // Batang hanger kayu berkontur di dalam bahu pakaian
   const sw = opts.shoulderHalfW;
@@ -374,10 +466,11 @@ function addGarmentStand(
     new THREE.Vector3(0, opts.standTopY - 0.14, 0.03),
     new THREE.Vector3(0, opts.standTopY - 0.06, 0),
   ]);
-  const hookGeom = h.trackGeom(new THREE.TubeGeometry(hookCurve, 10, 0.018, 6, false));
-  const hookMesh = new THREE.Mesh(hookGeom, metalMat);
-
-  group.add(baseMesh, poleMesh, armMesh, ringMesh, hangerMesh, hookMesh);
+  const hookGeom = new THREE.TubeGeometry(hookCurve, 10, 0.018, 6, false);
+  const metal = [baseGeom, poleGeom, armGeom, ringGeom, hookGeom];
+  const stand = new THREE.Mesh(h.trackGeom(mergeGeometries(metal)!), metalMat);
+  for (const piece of metal) piece.dispose();
+  group.add(stand, hangerMesh);
 }
 
 interface GarmentTorsoSpec {
@@ -474,7 +567,8 @@ function evalTorsoPoint(
 
   // Lipatan gravitasi vertikal & diagonal dari titik hanger bahu menuju hem bawah
   const gravityMask = Math.pow(1 - v, 1.25);
-  const diagPhase = spec.pleatSkew * (1 - v) * Math.sign(cosT || 1);
+  const diagPhase =
+    spec.pleatSkew * (1 - v) * (Math.sign(cosT || 1) + 0.31 * Math.sin(theta * 3 + v * 2.7));
   const primaryPleat = Math.sin(spec.foldFreq * theta + diagPhase + 0.35);
   const secondaryPleat = Math.sin((spec.foldFreq + 3) * theta - diagPhase * 1.15 + 1.1);
   const faceAmount = 0.38 + 0.62 * Math.abs(sinT);
@@ -490,8 +584,13 @@ function evalTorsoPoint(
     zipValley = -0.028 * centerFront * smoothstep(0.08, 0.88, v);
   }
 
+  const tension =
+    Math.exp(-(((v - 0.61) * 6) ** 2)) * Math.pow(absCos, 2) * Math.sin(23 * v + theta * 4.7);
   const foldZ =
-    gravityMask * (spec.foldAmp * primaryPleat + spec.foldAmp * 0.42 * secondaryPleat) * faceAmount;
+    gravityMask *
+      (spec.foldAmp * primaryPleat + spec.foldAmp * 0.42 * secondaryPleat) *
+      faceAmount +
+    0.02 * tension;
   const foldR = gravityMask * (spec.foldAmp * 0.36 * primaryPleat) * (0.4 + 0.6 * absCos);
 
   const x = (rx + foldR * 0.55) * cosT;
@@ -503,7 +602,7 @@ function evalTorsoPoint(
   }
 
   // Bobot micro-flutter: nol di bahu/kerah/ritsleting tengah, naik halus ke hem bawah
-  const w = Math.pow(1 - v, 1.65) * (spec.isJacket ? 0.55 + 0.45 * absCos : 0.7 + 0.3 * absCos);
+  const w = Math.pow(1 - v, 1.65) * (spec.isJacket ? 0.16 + 0.84 * absCos : 0.7 + 0.3 * absCos);
 
   return { x, y, z, w };
 }
@@ -644,7 +743,7 @@ export function createToteProduct(lowDetail = false): ProductHandle {
   return makeTrackedProduct("tote", (h) => {
     const group = new THREE.Group();
     const spec = PRODUCT_SPECS.tote;
-    const canvasSet = h.trackSet(makeFabricPbrSet("canvas", 256, 6, 8));
+    const canvasSet = h.trackSet(makeWovenTextile("canvas", lowDetail));
 
     const uSegs = lowDetail ? 14 : 20;
     const vSegs = lowDetail ? 8 : 14;
@@ -675,9 +774,10 @@ export function createToteProduct(lowDetail = false): ProductHandle {
         // Ripple & lipatan diagonal kain kanvas
         const ripple =
           0.026 *
-          Math.sin(4 * theta + v * 2.2) *
-          smoothstep(0.06, 0.85, v) *
-          (0.4 + 0.6 * Math.abs(sinT));
+            Math.sin(4 * theta + v * 2.2) *
+            smoothstep(0.06, 0.85, v) *
+            (0.4 + 0.6 * Math.abs(sinT)) +
+          0.024 * Math.sin(7 * theta - 5.3 * v + 0.4) * Math.sin(Math.PI * v) ** 2;
         const topEdgeWave =
           v > 0.88 ? -0.045 * (1 - Math.abs(cosT) * Math.abs(cosT)) * smoothstep(0.88, 1, v) : 0;
 
@@ -711,17 +811,18 @@ export function createToteProduct(lowDetail = false): ProductHandle {
     );
 
     // Saku depan bervolume lembut (sedikit cembung mengikuti perut kanvas)
+    const bodyFront = createFrontSampler(bodyGeom);
+    const pocketPoint = (u: number, v: number) => {
+      const x = (u - 0.5) * 1.48;
+      const dip = 0.027 * Math.sin(Math.PI * u) * smoothstep(0.75, 1, v);
+      const y = 0.52 + v * 1.12 - dip;
+      const bulge = 0.069 * Math.sin(Math.PI * u) * Math.sin(Math.PI * (0.13 + 0.75 * v));
+      return { x, y, z: bodyFront.depth(x, y) + 0.036 + bulge, w: 0 };
+    };
     const { geom: pocketGeom } = buildIndexedGridGeometry(
       lowDetail ? 7 : 12,
       lowDetail ? 5 : 8,
-      (u, v) => {
-        const px = (u - 0.5) * 1.48;
-        const py = 0.52 + v * 1.12;
-        const bulge = 0.06 * Math.sin(Math.PI * u) * Math.sin(Math.PI * (0.15 + 0.75 * v));
-        const sagDip = -0.03 * Math.sin(Math.PI * u) * smoothstep(0.75, 1.0, v);
-        const pz = spec.depth * 0.49 + 0.06 + bulge;
-        return { x: px, y: py + sagDip, z: pz, w: 0 };
-      },
+      pocketPoint,
       false,
     );
     h.trackGeom(pocketGeom);
@@ -733,20 +834,20 @@ export function createToteProduct(lowDetail = false): ProductHandle {
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-0.62, spec.height - 0.22, zBase),
         new THREE.Vector3(-0.52, spec.height + 0.36, zBase + lean * 0.65),
-        new THREE.Vector3(0, spec.height + 0.62, zBase + lean),
+        new THREE.Vector3(-0.047 * zSign, spec.height + 0.62, zBase + lean),
         new THREE.Vector3(0.52, spec.height + 0.36, zBase + lean * 0.65),
         new THREE.Vector3(0.62, spec.height - 0.22, zBase),
       ]);
-      return h.trackGeom(new THREE.TubeGeometry(curve, lowDetail ? 10 : 16, 0.052, 5, false));
+      return h.trackGeom(buildWebbing(curve, lowDetail ? 10 : 16, 0.135, 0.031));
     };
 
     const bodyMat = h.trackMat(
       new THREE.MeshStandardMaterial({
         color: spec.color,
         map: canvasSet.map ?? null,
-        normalMap: canvasSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.18, 0.18),
-        roughnessMap: canvasSet.roughnessMap ?? null,
+        bumpMap: canvasSet.grain,
+        bumpScale: 0.031,
+        roughnessMap: canvasSet.grain,
         roughness: 0.95,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -756,8 +857,8 @@ export function createToteProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: "#22655F",
         map: canvasSet.map ?? null,
-        normalMap: canvasSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.16, 0.16),
+        bumpMap: canvasSet.grain,
+        bumpScale: 0.025,
         roughness: 0.84,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -766,8 +867,9 @@ export function createToteProduct(lowDetail = false): ProductHandle {
     const handleMat = h.trackMat(
       new THREE.MeshStandardMaterial({
         color: "#16433F",
-        normalMap: canvasSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.16, 0.16),
+        map: canvasSet.map,
+        bumpMap: canvasSet.grain,
+        bumpScale: 0.015,
         roughness: 0.92,
         metalness: 0,
       }),
@@ -776,11 +878,27 @@ export function createToteProduct(lowDetail = false): ProductHandle {
     const bodyMesh = new THREE.Mesh(bodyGeom, bodyMat);
     const topHem = new THREE.Mesh(hemGeom, handleMat);
     const frontPocket = new THREE.Mesh(pocketGeom, pocketMat);
+    frontPocket.name = "Tote patch pocket";
     const frontHandle = new THREE.Mesh(makeHandleGeom(1), handleMat);
     const backHandle = new THREE.Mesh(makeHandleGeom(-1), handleMat);
+    const pocketStitch = buildNotion(
+      h,
+      Array.from({ length: 9 }, (_, step) => {
+        const { x, y, z } = pocketPoint(0.038 + (0.924 * step) / 8, 0.95);
+        return new THREE.Vector3(x, y, z + 0.018);
+      }),
+      0.042,
+      "stitch",
+      lowDetail,
+    );
+    const label = pocketPoint(0.15, 0.84);
+    const tag = buildBlankTag(h, label.x, label.y, label.z + 0.015, -0.03);
+    const slope = pocketPoint(0.19, 0.84).z - pocketPoint(0.11, 0.84).z;
+    tag.rotation.y = -Math.atan2(slope, 0.08 * 1.48);
+    bodyFront.dispose();
 
     // children[0] dipertahankan sebagai bodyMesh sesuai kontrak tes
-    group.add(bodyMesh, topHem, frontPocket, frontHandle, backHandle);
+    group.add(bodyMesh, topHem, frontPocket, frontHandle, backHandle, pocketStitch, tag);
     return group;
   });
 }
@@ -788,7 +906,7 @@ export function createToteProduct(lowDetail = false): ProductHandle {
 function createTeeProduct(lowDetail = false): ProductHandle {
   return makeTrackedProduct("tee", (h) => {
     const group = new THREE.Group();
-    const cottonSet = h.trackSet(makeFabricPbrSet("cotton", 256, 8, 10));
+    const cottonSet = h.trackSet(makeWovenTextile("jersey", lowDetail));
     const metalSet = h.trackSet(makeBrushedMetalSet(256, 1, 1));
     const woodSet = h.trackSet(makeWoodGrainSet(256, 1, 1));
 
@@ -796,9 +914,9 @@ function createTeeProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: PRODUCT_SPECS.tee.color,
         map: cottonSet.map ?? null,
-        normalMap: cottonSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.14, 0.14),
-        roughnessMap: cottonSet.roughnessMap ?? null,
+        bumpMap: cottonSet.grain,
+        bumpScale: 0.018,
+        roughnessMap: cottonSet.grain,
         roughness: 0.98,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -808,8 +926,8 @@ function createTeeProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: "#3F8066",
         map: cottonSet.map ?? null,
-        normalMap: cottonSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.18, 0.18),
+        bumpMap: cottonSet.grain,
+        bumpScale: 0.021,
         roughness: 0.9,
         metalness: 0,
       }),
@@ -832,8 +950,7 @@ function createTeeProduct(lowDetail = false): ProductHandle {
     );
     const woodMat = h.trackMat(
       new THREE.MeshStandardMaterial({
-        color: "#8E6F51",
-        map: woodSet.map ?? null,
+        color: "#667C73",
         normalMap: woodSet.normalMap ?? null,
         roughness: 0.64,
         metalness: 0,
@@ -918,7 +1035,13 @@ function createTeeProduct(lowDetail = false): ProductHandle {
     );
     const hemMesh = new THREE.Mesh(hemGeom, ribMat);
 
-    group.add(torsoMesh, innerNeck, collarMesh, hemMesh);
+    group.add(
+      torsoMesh,
+      innerNeck,
+      collarMesh,
+      hemMesh,
+      buildBlankTag(h, 0.015, 2.725, -0.126, 0.015),
+    );
 
     // Lengan pendek kanan & kiri tersambung utuh di lubang bahu torso
     const buildSleeve = (side: -1 | 1, phase: number) => {
@@ -1008,7 +1131,7 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
   return makeTrackedProduct("backpack", (h) => {
     const group = new THREE.Group();
     const spec = PRODUCT_SPECS.backpack;
-    const nylonSet = h.trackSet(makeFabricPbrSet("nylon", 256, 2, 2));
+    const nylonSet = h.trackSet(makeWovenTextile("ripstop", lowDetail));
     const metalSet = h.trackSet(makeBrushedMetalSet(256, 1, 1));
 
     const uSegs = lowDetail ? 14 : 20;
@@ -1026,7 +1149,9 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
         const sCos = Math.sign(cosT) * Math.pow(Math.abs(cosT), 0.78);
         const sSin = Math.sign(sinT) * Math.pow(Math.abs(sinT), 0.82);
 
-        const domeW = THREE.MathUtils.lerp(1.04, 0.56, Math.pow(v, 2.1));
+        const domeW = 1.01 - 0.13 * v ** 1.6;
+        const crown = clamp01((v - 0.75) / 0.25);
+        const roundTop = Math.sqrt(1 - crown * crown);
         const cargoBelly = Math.sin(Math.PI * Math.pow(v, 0.65));
         const frontSlump =
           sinT > 0
@@ -1043,12 +1168,10 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
           smoothstep(0.15, 0.82, v) *
           smoothstep(1.0, 0.7, v);
 
-        const x = (rx + gather * 0.5) * sCos;
-        const z = (rz + gather) * sSin + frontSlump * Math.max(0, sinT);
-        const domeY =
-          v * (spec.height - 0.22) +
-          (v > 0.75 ? 0.22 * (1 - Math.abs(cosT) * 0.45) * ((v - 0.75) / 0.25) : 0);
-        const w = smoothstep(0.35, 0.9, v) * (0.3 + 0.7 * Math.abs(sinT));
+        const x = (rx + gather * 0.5) * sCos * roundTop;
+        const z = ((rz + gather) * sSin + frontSlump * Math.max(0, sinT)) * roundTop;
+        const domeY = v * spec.height - 0.026 * crown * roundTop * sCos;
+        const w = smoothstep(0.35, 0.85, v) * roundTop * (0.3 + 0.7 * Math.abs(sinT));
         return { x, y: domeY, z, w };
       },
     );
@@ -1056,21 +1179,20 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
     h.trackFlutter(bodyGeom, bodyWeights, 0.0014, 0.9, 1.05);
 
     // Saku depan bervolume bulat + jahitan ritsleting
+    const bodyFront = createFrontSampler(bodyGeom);
+    const pocketPoint = (u: number, v: number) => {
+      const x = (u - 0.5) * 1.66 * (1 - 0.16 * v * v);
+      const y = 0.28 + v * 1.38 - 0.03 * Math.sin(Math.PI * u) * v ** 4;
+      const bulge = 0.17 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      return { x, y, z: bodyFront.depth(x, y) + 0.041 + bulge, w: 0 };
+    };
     const { geom: pocketGeom } = buildIndexedGridGeometry(
       lowDetail ? 10 : 16,
       lowDetail ? 8 : 12,
-      (u, v) => {
-        const px = (u - 0.5) * 1.66 * (1 - 0.16 * Math.pow(v, 2));
-        const py = 0.28 + v * 1.38;
-        const bulge = 0.26 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-        const pz = spec.depth * 0.44 + 0.08 + bulge;
-        return { x: px, y: py, z: pz, w: 0 };
-      },
+      pocketPoint,
       false,
     );
     h.trackGeom(pocketGeom);
-
-    const buckleGeom = h.trackGeom(new RoundedBoxGeometry(0.42, 0.14, 0.12, 2, 0.03));
 
     // Tali bahu empuk melengkung berbentuk huruf S yang terhubung ke bagian bawah ransel
     const makeStrapGeom = (side: -1 | 1) => {
@@ -1079,11 +1201,11 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(sx * 0.72, spec.height - 0.42, bz + 0.04),
         new THREE.Vector3(sx * 1.06, spec.height - 0.78, bz - 0.26),
-        new THREE.Vector3(sx * 1.12, spec.height * 0.46, bz - 0.34),
-        new THREE.Vector3(sx * 0.96, 0.74, bz - 0.2),
-        new THREE.Vector3(sx * 0.88, 0.36, bz + 0.04),
+        new THREE.Vector3(sx * 1.39, spec.height * 0.46, bz - 0.31),
+        new THREE.Vector3(sx * 1.46, 0.74, bz - 0.14),
+        new THREE.Vector3(sx * 1.27, 0.36, bz + 0.08),
       ]);
-      return h.trackGeom(new THREE.TubeGeometry(curve, lowDetail ? 12 : 20, 0.11, 7, false));
+      return h.trackGeom(buildWebbing(curve, lowDetail ? 12 : 20, 0.29, 0.115));
     };
 
     const loopCurve = new THREE.CatmullRomCurve3([
@@ -1099,9 +1221,9 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: spec.color,
         map: nylonSet.map ?? null,
-        normalMap: nylonSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.14, 0.14),
-        roughnessMap: nylonSet.roughnessMap ?? null,
+        bumpMap: nylonSet.grain,
+        bumpScale: 0.018,
+        roughnessMap: nylonSet.grain,
         roughness: 0.6,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -1110,8 +1232,9 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
     const accentMat = h.trackMat(
       new THREE.MeshStandardMaterial({
         color: "#1F374A",
-        normalMap: nylonSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.14, 0.14),
+        map: nylonSet.map,
+        bumpMap: nylonSet.grain,
+        bumpScale: 0.018,
         roughness: 0.84,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -1128,14 +1251,34 @@ function createBackpackProduct(lowDetail = false): ProductHandle {
 
     const body = new THREE.Mesh(bodyGeom, bodyMat);
     const pocket = new THREE.Mesh(pocketGeom, accentMat);
-    const zipBar = new THREE.Mesh(buckleGeom, buckleMat);
-    zipBar.position.set(0, 1.56, spec.depth * 0.52 + 0.12);
+    pocket.name = "Backpack zip pocket";
+    const track = Array.from({ length: 9 }, (_, step) => {
+      const { x, y, z } = pocketPoint(0.04 + (0.92 * step) / 8, 0.91);
+      return new THREE.Vector3(x, y, z + 0.021);
+    });
+    const mainTrack = Array.from({ length: 13 }, (_, step) => {
+      const angle = 0.07 + ((Math.PI - 0.14) * step) / 12;
+      const x = 0.94 * Math.cos(angle);
+      const y = 1.62 + 1.39 * Math.sin(angle);
+      return new THREE.Vector3(x, y, bodyFront.depth(x, y) + 0.025);
+    });
+    bodyFront.dispose();
+    const zipBar = buildNotion(h, track, 0.085, "zipper", lowDetail);
+    const mainZip = buildNotion(h, mainTrack, 0.064, "zipper", lowDetail);
+    const pull = new THREE.Mesh(
+      h.trackGeom(new RoundedBoxGeometry(0.07, 0.19, 0.036, 1, 0.015)),
+      buckleMat,
+    );
+    pull.position.copy(track[1]!);
+    pull.position.y -= 0.068;
+    pull.position.z += 0.037;
+    pull.rotation.z = -0.32;
 
     const strapL = new THREE.Mesh(makeStrapGeom(-1), accentMat);
     const strapR = new THREE.Mesh(makeStrapGeom(1), accentMat);
     const loop = new THREE.Mesh(loopGeom, accentMat);
 
-    group.add(body, pocket, zipBar, strapL, strapR, loop);
+    group.add(body, pocket, zipBar, strapL, strapR, loop, pull, mainZip);
     return group;
   });
 }
@@ -1178,8 +1321,7 @@ function createRugProduct(lowDetail = false): ProductHandle {
     );
     const coreMat = h.trackMat(
       new THREE.MeshStandardMaterial({
-        color: "#7E6045",
-        map: woodSet.map ?? null,
+        color: "#6B7A77",
         normalMap: woodSet.normalMap ?? null,
         roughness: 0.72,
       }),
@@ -1216,7 +1358,7 @@ function createBenchProduct(): ProductHandle {
 
     const woodMat = h.trackMat(
       new THREE.MeshStandardMaterial({
-        color: "#C29C76",
+        color: PRODUCT_SPECS.bench.color,
         map: woodSet.map ?? null,
         normalMap: woodSet.normalMap ?? null,
         normalScale: new THREE.Vector2(0.55, 0.55),
@@ -1284,7 +1426,7 @@ function createPotProduct(): ProductHandle {
     );
     const soilMat = h.trackMat(
       new THREE.MeshStandardMaterial({
-        color: "#3B2D22",
+        color: "#354441",
         roughness: 0.94,
         metalness: 0,
       }),
@@ -1317,7 +1459,7 @@ function createPotProduct(): ProductHandle {
 function createFleeceProduct(lowDetail = false): ProductHandle {
   return makeTrackedProduct("fleece", (h) => {
     const group = new THREE.Group();
-    const fleeceSet = h.trackSet(makeFabricPbrSet("fleece", 256, 6, 8));
+    const fleeceSet = h.trackSet(makeWovenTextile("fleece", lowDetail));
     const metalSet = h.trackSet(makeBrushedMetalSet(256, 1, 1));
     const woodSet = h.trackSet(makeWoodGrainSet(256, 1, 1));
 
@@ -1325,9 +1467,9 @@ function createFleeceProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: PRODUCT_SPECS.fleece.color,
         map: fleeceSet.map ?? null,
-        normalMap: fleeceSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.18, 0.18),
-        roughnessMap: fleeceSet.roughnessMap ?? null,
+        bumpMap: fleeceSet.grain,
+        bumpScale: 0.028,
+        roughnessMap: fleeceSet.grain,
         roughness: 0.98,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -1337,8 +1479,8 @@ function createFleeceProduct(lowDetail = false): ProductHandle {
       new THREE.MeshStandardMaterial({
         color: "#29544F",
         map: fleeceSet.map ?? null,
-        normalMap: fleeceSet.normalMap ?? null,
-        normalScale: new THREE.Vector2(0.2, 0.2),
+        bumpMap: fleeceSet.grain,
+        bumpScale: 0.023,
         roughness: 0.92,
         metalness: 0,
       }),
@@ -1361,8 +1503,7 @@ function createFleeceProduct(lowDetail = false): ProductHandle {
     );
     const woodMat = h.trackMat(
       new THREE.MeshStandardMaterial({
-        color: "#8A6A4C",
-        map: woodSet.map ?? null,
+        color: "#647972",
         normalMap: woodSet.normalMap ?? null,
         roughness: 0.65,
         metalness: 0,
@@ -1418,19 +1559,14 @@ function createFleeceProduct(lowDetail = false): ProductHandle {
     const zipPts: THREE.Vector3[] = [];
     const zipSteps = 10;
     for (let i = 0; i <= zipSteps; i++) {
-      const v = 0.04 + (i / zipSteps) * 0.87;
-      const y = THREE.MathUtils.lerp(0.24, 3.02, v);
-      const rz = THREE.MathUtils.lerp(0.31, 0.29, smoothstep(0, 0.7, v));
-      const chestCurve = 0.018 * Math.sin(Math.PI * clamp01((v - 0.15) / 0.73));
-      const fold = 0.072 * Math.pow(1 - v, 1.25) * Math.sin(3 * (Math.PI * 0.5) + 0.35);
-      zipPts.push(new THREE.Vector3(0, y, rz + chestCurve + fold - 0.01));
+      const v = 0.025 + (i / zipSteps) * 0.958;
+      const point = evalTorsoPoint(fleeceTorsoSpec, 0.25, v);
+      zipPts.push(new THREE.Vector3(point.x, point.y, point.z + 0.031));
     }
-    const zipCurve = new THREE.CatmullRomCurve3(zipPts);
-    const zipGeom = h.trackGeom(new THREE.TubeGeometry(zipCurve, 10, 0.024, 5, false));
-    const zip = new THREE.Mesh(zipGeom, zipMat);
+    const zip = buildNotion(h, zipPts, 0.072, "zipper", lowDetail);
 
     // Kepala tarik ritsleting dekat atas dada
-    const pullGeom = h.trackGeom(new THREE.BoxGeometry(0.05, 0.11, 0.04));
+    const pullGeom = h.trackGeom(new RoundedBoxGeometry(0.064, 0.15, 0.036, 1, 0.015));
     const pull = new THREE.Mesh(pullGeom, zipMat);
     const topZipPt = zipPts[zipPts.length - 1]!;
     pull.position.set(0, topZipPt.y - 0.08, topZipPt.z + 0.03);
@@ -1459,6 +1595,15 @@ function createFleeceProduct(lowDetail = false): ProductHandle {
     const hemMesh = new THREE.Mesh(hemGeom, trimMat);
 
     group.add(body, collarMesh, innerNeck, zip, pull, hemMesh);
+    for (const side of [-1, 1]) {
+      const pocket = Array.from({ length: 5 }, (_, step) => {
+        const t = step / 4;
+        const u = 0.25 + side * (0.065 + 0.062 * t);
+        const { x, y, z } = evalTorsoPoint(fleeceTorsoSpec, u, 0.385 - 0.265 * t);
+        return new THREE.Vector3(x, y, z + 0.021);
+      });
+      group.add(buildNotion(h, pocket, 0.07, "stitch", lowDetail));
+    }
 
     // Lengan panjang jaket fleece tersambung utuh ke lubang bahu & jatuh alami ke manset rib
     const buildLongSleeve = (side: -1 | 1, phase: number) => {

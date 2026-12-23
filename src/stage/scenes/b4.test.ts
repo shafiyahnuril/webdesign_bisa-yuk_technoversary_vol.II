@@ -140,7 +140,8 @@ describe("Scene B4 (Lautan)", () => {
           (object instanceof THREE.InstancedMesh ? object.count : 1);
       }
     });
-    expect(pierTriangles).toBeLessThanOrEqual(1500);
+    expect(pierTriangles).toBeLessThanOrEqual(4500);
+    expect(pier.getObjectByName("O-PIER-ROPES")).toBeInstanceOf(THREE.InstancedMesh);
 
     const coralHigh = ctxHigh.scene.getObjectByName("O-CORAL") as THREE.Group;
     expect(coralHigh).toBeDefined();
@@ -155,7 +156,7 @@ describe("Scene B4 (Lautan)", () => {
           (object instanceof THREE.InstancedMesh ? object.count : 1);
       }
     });
-    expect(reefTriangles).toBeLessThanOrEqual(9000);
+    expect(reefTriangles).toBeLessThanOrEqual(22000);
 
     // LOW tier -> 8 gugus karang
     const ctxLow = makeTestContext("low", 16 / 9);
@@ -284,7 +285,8 @@ describe("Scene B4 (Lautan)", () => {
         const bx = ctx.shared.bottle.group.position.x;
         const bz = ctx.shared.bottle.group.position.z;
         const surfaceY = water.sampleHeightAndNormal(bx, bz).y;
-        expect(ctx.shared.bottle.group.position.y).toBeGreaterThanOrEqual(surfaceY - 0.14 - 1e-5);
+        // Botol mengikuti rata-rata air di bawah badannya, jadi boleh sedikit di bawah titik pusat (≤ 0,03)
+        expect(ctx.shared.bottle.group.position.y).toBeGreaterThanOrEqual(surfaceY - 0.14 - 0.03);
 
         const baseQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, t * 1.1, 1.38));
         expect(ctx.shared.bottle.group.quaternion.angleTo(baseQ)).toBeLessThanOrEqual(

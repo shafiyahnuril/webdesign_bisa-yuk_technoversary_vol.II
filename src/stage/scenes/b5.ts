@@ -57,6 +57,7 @@ export function createB5Scene(): Scene {
       water.group.visible = true;
       water.group.position.set(0, -0.35, 0);
       water.setMode("night");
+      water.clearFoamPoints();
 
       particles.group.visible = false;
       particles.group.position.set(0, 0.05, 0);
@@ -133,7 +134,11 @@ export function createB5Scene(): Scene {
       targetEuler.set(0, t * 0.25, 0);
       targetQuat.setFromEuler(targetEuler);
       const shouldSnap =
-        !rotInitialized || !Number.isFinite(dt) || dt <= 0 || dt > 0.25 || Math.abs(t - prevT) > 0.05;
+        !rotInitialized ||
+        !Number.isFinite(dt) ||
+        dt <= 0 ||
+        dt > 0.25 ||
+        Math.abs(t - prevT) > 0.05;
       if (shouldSnap) {
         bottle.group.quaternion.copy(targetQuat);
         rotInitialized = true;
@@ -179,6 +184,7 @@ export function createB5Scene(): Scene {
       rotInitialized = false;
       prevT = 0;
       if (water) {
+        water.clearFoamPoints();
         water.setParams({ underwater: 0 });
         water.group.visible = false;
       }

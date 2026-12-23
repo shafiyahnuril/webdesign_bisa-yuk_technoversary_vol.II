@@ -68,7 +68,7 @@ export function createB10Scene(): Scene {
 
     build(stageCtx: StageContext) {
       ctx = stageCtx;
-      shelf = new Shelf(stageCtx.scene);
+      shelf = new Shelf(stageCtx.scene, stageCtx.quality);
       products = new Products(
         stageCtx.scene,
         SHELF_SPECS.topY,

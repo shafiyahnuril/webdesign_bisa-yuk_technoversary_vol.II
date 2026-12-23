@@ -1,0 +1,5 @@
+# Pintu bersegi dengan ceruk nyata, bukan pelat bercahaya di muka.
+_shell = box(3,2,2.4, at=(0,0,1.2)) | bevel(outer_rim,0.075,segs=1)
+_mouth = [(-0.44,-0.37), (0.44,-0.37), (0.54,-0.27), (0.54,0.27), (0.44,0.37), (-0.44,0.37), (-0.54,0.27), (-0.54,-0.27)]
+_cut = extrude2d(_mouth,-0.38,0.38) | rot(90,0,0) | move(0,-0.83,1.15)
+furnace = _shell | cut(_cut) | mat("painted steel", color=(0.105,0.19,0.20), metallic=0.42, roughness=0.53)

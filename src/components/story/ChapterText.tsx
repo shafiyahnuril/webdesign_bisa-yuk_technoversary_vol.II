@@ -34,6 +34,17 @@ function renderFactLine(fact: Fact): string | null {
   return fact.statement.replace("{X}", valStr);
 }
 
+interface VerifiedFactDisplay {
+  text: string;
+  citation: string;
+}
+
+function renderFactWithSource(fact: Fact): VerifiedFactDisplay | null {
+  const text = renderFactLine(fact);
+  if (!text || fact.year === null) return null;
+  return { text, citation: `${fact.publisher}, ${fact.year}` };
+}
+
 /**
  * Menghitung opasitas dan translasi Y untuk jendela teks standar:
  * - Masuk: `t = 0.06..0.12` (Bab 1: `t = 0.20..0.28` setelah judul hero memudar).
@@ -60,6 +71,19 @@ function computeWindowAlpha(
   }
   return { alpha: 1, ty: 0 };
 }
+
+const CHAPTER_LAYOUT_CLASSES: Record<ChapterNumber, string | undefined> = {
+  1: styles.chapterB1,
+  2: styles.chapterB2,
+  3: styles.chapterB3,
+  4: styles.chapterB4,
+  5: styles.chapterB5,
+  6: styles.chapterB6,
+  7: styles.chapterB7,
+  8: styles.chapterB8,
+  9: styles.chapterB9,
+  10: styles.chapterB10,
+};
 
 export function ChapterText({ chapter, quality = "high", engine = storyEngine }: ChapterTextProps) {
   const segId = `b${chapter}` as SegId;
@@ -134,15 +158,15 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
       el.style.visibility = alpha <= 0.005 ? "hidden" : "visible";
       el.style.opacity = alpha.toFixed(3);
 
-      // Fase bertahap dengan breathing pause (title -> pause -> lead -> pause -> tail -> letter)
+      // Fase bertahap dengan jeda napas (judul -> jeda -> narasi -> jeda -> refleksi/surat)
       const tTitle0 = chapter === 1 ? 0.17 : 0.05;
       const tTitle1 = chapter === 1 ? 0.23 : 0.11;
       const tLead0 = chapter === 1 ? 0.25 : 0.13;
       const tLead1 = chapter === 1 ? 0.32 : 0.21;
       const tTail0 = chapter === 1 ? 0.35 : 0.24;
       const tTail1 = chapter === 1 ? 0.43 : 0.33;
-      const tLetter0 = 0.28;
-      const tLetter1 = 0.37;
+      const tLetter0 = 0.26;
+      const tLetter1 = 0.35;
 
       applyPhaseNode(titlePhaseRef.current, t, tTitle0, tTitle1, exitStart, exitEnd);
       applyPhaseNode(leadPhaseRef.current, t, tLead0, tLead1, exitStart, exitEnd);
@@ -154,18 +178,7 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
     return engine.onFrame((shown) => update(shown));
   }, [chapter, segId, engine]);
 
-  const chapterLayoutClass =
-    chapter === 3
-      ? styles.chapterB3
-      : chapter === 6
-        ? styles.chapterB6
-        : chapter === 7
-          ? styles.chapterB7
-          : chapter === 9
-            ? styles.chapterB9
-            : chapter === 10
-              ? styles.chapterB10
-              : "";
+  const chapterLayoutClass = CHAPTER_LAYOUT_CLASSES[chapter] ?? "";
 
   const renderContent = () => {
     switch (chapter) {
@@ -224,6 +237,7 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
           isFactVerified(lamaTerurai) && typeof lamaTerurai.value === "number"
             ? lamaTerurai.value
             : null;
+        const riverFact = renderFactWithSource(FACTS["sampah-sungai-laut"]);
         return (
           <>
             <div className={styles.zonePrimary}>
@@ -250,6 +264,12 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
                       engine={engine}
                     />
                   </div>
+                ) : riverFact ? (
+                  <div ref={tailPhaseRef} className={styles.phaseItem} data-reveal-phase="tail">
+                    <p className={`t-ui-sm ${styles.fact}`}>
+                      {riverFact.text} <span className={styles.source}>({riverFact.citation})</span>
+                    </p>
+                  </div>
                 ) : null}
               </CopyPanel>
             </div>
@@ -258,7 +278,7 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
       }
 
       case 4: {
-        const seaFact = renderFactLine(FACTS["kenaikan-laut"]);
+        const seaFact = renderFactWithSource(FACTS["kenaikan-laut"]);
         return (
           <>
             <div className={styles.zonePrimary}>
@@ -280,7 +300,11 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
               <CopyPanel>
                 <div ref={tailPhaseRef} className={styles.phaseItem} data-reveal-phase="tail">
                   <p className={`t-body ${styles.sub}`}>{COPY["ch4.sub"]}</p>
-                  {seaFact ? <p className={`t-ui-sm ${styles.fact}`}>{seaFact}</p> : null}
+                  {seaFact ? (
+                    <p className={`t-ui-sm ${styles.fact}`}>
+                      {seaFact.text} <span className={styles.source}>({seaFact.citation})</span>
+                    </p>
+                  ) : null}
                 </div>
               </CopyPanel>
             </div>
@@ -401,7 +425,7 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
         );
 
       case 8: {
-        const collectedLine = renderFactLine(FACTS["botol-terkumpul"]);
+        const collectedFact = renderFactWithSource(FACTS["botol-terkumpul"]);
         return (
           <>
             <div className={styles.zonePrimary}>
@@ -412,9 +436,12 @@ export function ChapterText({ chapter, quality = "high", engine = storyEngine }:
                 <div ref={leadPhaseRef} className={styles.phaseItem} data-reveal-phase="lead">
                   <p className={`t-body-lg ${styles.line}`}>{COPY["ch8.sub"]}</p>
                 </div>
-                {collectedLine ? (
+                {collectedFact ? (
                   <div ref={tailPhaseRef} className={styles.phaseItem} data-reveal-phase="tail">
-                    <p className={`t-ui-sm ${styles.fact}`}>{collectedLine}</p>
+                    <p className={`t-ui-sm ${styles.fact}`}>
+                      {collectedFact.text}{" "}
+                      <span className={styles.source}>({collectedFact.citation})</span>
+                    </p>
                   </div>
                 ) : null}
               </CopyPanel>
